@@ -3,7 +3,12 @@ import { ref, computed, watch } from 'vue'
 import { api } from '../services/api'
 import { computePositions } from '../services/pgnParser'
 import type { BoardPosition, GameSummary, ParsedGame } from '../services/pgnParser'
-import { EngineStoppedError, StockfishEngine, type PositionEvaluator } from '../services/engine'
+import {
+  EngineStoppedError,
+  MAX_PV_LENGTH,
+  StockfishEngine,
+  type PositionEvaluator,
+} from '../services/engine'
 import {
   ANALYSIS_LIMITS,
   ENGINE_NAME,
@@ -16,9 +21,11 @@ import {
   type PositionEval,
 } from '../services/gameAnalysis'
 import { reportGame, sideToMove } from '../services/moveScoring'
-import { legalDests, playMove, type Variation } from '../services/variations'
+import { legalDests, playMove, type Variation, type VariationMove } from '../services/variations'
 import { getEcoOpeningName } from '../data/ecoOpenings'
-import { coachMove, type CoachInput } from '../services/coach'
+import { coachMove, type CoachInput, type CoachLine } from '../services/coach'
+import { summarizePlayer } from '../services/coachSummary'
+import { fenAfterMove } from '../services/lines'
 import { estimateElo } from '../services/eloEstimate'
 import { clocksAt, extractMoveTimes, parseTimeControl, type MoveTime } from '../services/moveTimes'
 
@@ -298,14 +305,43 @@ export const useGameStore = defineStore('game', () => {
     const before = currentEvals.value[index]
     const after = currentEvals.value[index + 1]
     const position = currentPositions.value[index]
-    if (index < 0 || !before || !after || !position) return null
+    const positionAfter = currentPositions.value[index + 1]
+    if (index < 0 || !before || !after || !position || !positionAfter) return null
     return {
       fenBefore: position.fen,
       san: currentGame.value.moves[index]!,
-      before,
-      after,
+      before: withLine(before, position.fen),
+      after: withLine(after, positionAfter.fen),
       grade: analysisReport.value?.moves[index]?.grade ?? null,
       previousGrade: analysisReport.value?.moves[index - 1]?.grade,
+    }
+  })
+
+  /**
+   * A saved evaluation with the engine's line. Analyses saved before lines were recorded don't
+   * have one, so the second engine evaluates the position after the saved best move and its
+   * line is joined on. Until then the coach works without it.
+   */
+  function withLine(evaluation: PositionEval, fen: string): PositionEval {
+    if (evaluation.pv?.length || !evaluation.best) return evaluation
+    const next = fenAfterMove(fen, evaluation.best)
+    const continuation = next ? explorationEvals.value.get(next) : undefined
+    if (!continuation) return evaluation
+    const pv = [evaluation.best, ...(continuation.pv ?? [])].slice(0, MAX_PV_LENGTH)
+    return { ...evaluation, pv }
+  }
+
+  // Fetches the missing lines for a graded game move as soon as it is shown
+  watch([currentMoveIndex, currentVariation, analysisReport, variationEvalsEnabled], () => {
+    if (currentVariation.value || !variationEvalsEnabled.value) return
+    const index = currentMoveIndex.value - 1
+    if (index < 0 || !analysisReport.value?.moves[index]?.grade) return
+    for (const offset of [0, 1]) {
+      const evaluation = currentEvals.value[index + offset]
+      const fen = currentPositions.value[index + offset]?.fen
+      if (!evaluation?.best || evaluation.pv?.length || !fen) continue
+      const next = fenAfterMove(fen, evaluation.best)
+      if (next) requestExplorationEval(next, true)
     }
   })
 
@@ -313,6 +349,24 @@ export const useGameStore = defineStore('game', () => {
   const currentCoachComment = computed(() =>
     currentCoachInput.value ? coachMove(currentCoachInput.value) : null,
   )
+
+  /** What each player kept getting wrong, once the whole game has been analyzed. */
+  const coachSummary = computed(() => {
+    const game = currentGame.value
+    const report = analysisReport.value
+    if (!game?.analysis || !report) return null
+    const input = {
+      sans: game.moves,
+      positions: currentPositions.value,
+      evals: currentEvals.value,
+      reports: report.moves,
+      moveTimes: currentMoveTimes.value,
+      timeControl: parseTimeControl(game.time_control),
+    }
+    const white = summarizePlayer(input, 'white')
+    const black = summarizePlayer(input, 'black')
+    return white && black ? { white, black } : null
+  })
 
   /** A guess at the rating each side played at, once the whole game has been analyzed. */
   const eloEstimates = computed(() => {
@@ -419,6 +473,34 @@ export const useGameStore = defineStore('game', () => {
   // ---- Variations ----
 
   /** Plays a move dragged on the board, following the game or a known line when it can. */
+  /** Plays one of the coach's engine lines on the board as a variation. */
+  function showCoachLine(line: CoachLine): void {
+    if (currentVariation.value || !currentGame.value) return
+    const startIndex = line.from === 'before' ? currentMoveIndex.value - 1 : currentMoveIndex.value
+    let fen = currentPositions.value[startIndex]?.fen
+    if (!fen) return
+
+    const moves: VariationMove[] = []
+    for (const uci of line.boardMoves) {
+      const move = playMove(fen, uci.slice(0, 2), uci.slice(2, 4))
+      if (!move) break
+      moves.push(move)
+      fen = move.fen
+    }
+    if (moves.length === 0) return
+
+    const known = variations.value.find(
+      (other) =>
+        other.startIndex === startIndex &&
+        other.moves.length === moves.length &&
+        other.moves.every((move, index) => move.fen === moves[index]!.fen),
+    )
+    const variation = known ?? { id: nextVariationId++, startIndex, moves }
+    if (!known) variations.value.push(variation)
+    currentMoveIndex.value = startIndex
+    activeVariation.value = { id: variation.id, ply: 1 }
+  }
+
   function playBoardMove(orig: string, dest: string): void {
     const fen = currentFen.value
     if (!fen || !currentGame.value || !isAnalyzable(currentGame.value.pgn)) return
@@ -668,6 +750,7 @@ export const useGameStore = defineStore('game', () => {
     listError,
     currentGame,
     currentMoveIndex,
+    currentPositions,
     currentMoveTimes,
     loading,
     error,
@@ -696,6 +779,7 @@ export const useGameStore = defineStore('game', () => {
     variationGrades,
     currentMoveGrade,
     currentCoachComment,
+    coachSummary,
     eloEstimates,
 
     // Core Engine Actions
@@ -706,6 +790,7 @@ export const useGameStore = defineStore('game', () => {
     importPgn,
     importFromAccount,
     playBoardMove,
+    showCoachLine,
     goToVariationMove,
     removeVariation,
     setExplorationEngine,

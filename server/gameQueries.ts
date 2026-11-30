@@ -168,8 +168,16 @@ export function anonymizePgn(pgn: string, username: string, replacement: string)
 export interface StoredAnalysis {
   engine: string
   depth: number
-  evals: { cp: number; mate: number | null; best: string | null; bestSan: string | null }[]
+  evals: {
+    cp: number
+    mate: number | null
+    best: string | null
+    bestSan: string | null
+    pv?: string[]
+  }[]
 }
+
+const MAX_PV_LENGTH = 10
 
 /** Checks the shape of a browser-computed analysis. Returns null if it isn't valid. */
 export function parseAnalysis(body: unknown, movesCount: number): StoredAnalysis | null {
@@ -183,18 +191,28 @@ export function parseAnalysis(body: unknown, movesCount: number): StoredAnalysis
   const cleaned: StoredAnalysis['evals'] = []
   for (const item of evals) {
     if (typeof item !== 'object' || item === null) return null
-    const { cp, mate, best, bestSan } = item as Record<string, unknown>
+    const { cp, mate, best, bestSan, pv } = item as Record<string, unknown>
 
     if (!Number.isInteger(cp) || Math.abs(cp as number) > MAX_CP) return null
     if (mate !== null && (!Number.isInteger(mate) || Math.abs(mate as number) > 500)) return null
     if (best !== null && (typeof best !== 'string' || !UCI_MOVE.test(best))) return null
     if (bestSan !== null && (typeof bestSan !== 'string' || bestSan.length > 12)) return null
+    // The engine's line is optional: analyses from older versions of the site don't send it
+    if (
+      pv !== undefined &&
+      (!Array.isArray(pv) ||
+        pv.length > MAX_PV_LENGTH ||
+        !pv.every((move) => typeof move === 'string' && UCI_MOVE.test(move)))
+    ) {
+      return null
+    }
 
     cleaned.push({
       cp: cp as number,
       mate: mate as number | null,
       best: best as string | null,
       bestSan: bestSan as string | null,
+      ...(pv === undefined ? {} : { pv: pv as string[] }),
     })
   }
 

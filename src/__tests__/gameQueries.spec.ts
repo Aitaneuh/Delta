@@ -108,8 +108,15 @@ describe('parseAnalysis', () => {
     expect(parseAnalysis({ ...valid, evals: [entry, last] }, 1)).not.toBeNull()
   })
 
+  it("keeps the engine's line", () => {
+    const withLine = { ...entry, pv: ['e2e4', 'e7e5'] }
+    expect(parseAnalysis({ ...valid, evals: [withLine, entry] }, 1)!.evals[0]).toEqual(withLine)
+  })
+
   it.each([
     ['wrong length', { ...valid, evals: [entry] }],
+    ['bad line', { ...valid, evals: [{ ...entry, pv: ['e2e4', 'drop table'] }, entry] }],
+    ['long line', { ...valid, evals: [{ ...entry, pv: Array(11).fill('e2e4') }, entry] }],
     ['bad depth', { ...valid, depth: 0 }],
     ['bad engine', { ...valid, engine: '' }],
     ['bad score', { ...valid, evals: [{ ...entry, cp: 99999 }, entry] }],
