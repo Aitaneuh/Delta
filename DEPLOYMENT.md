@@ -32,7 +32,7 @@ Serve the site over HTTPS in production. When `PUBLIC_URL` starts with `https://
 
 Only let your reverse proxy reach `APP_PORT`, for example with a firewall rule. Never publish the database port.
 
-To update: **Stack > Pull and redeploy**. The `app` image is rebuilt from the new code on every redeploy (`pull_policy: build`). Check the `app` container logs afterwards: if a database migration fails, the container restarts in a loop and the error is printed there.
+To update: **Stack > Pull and redeploy**. Features that read data already inside stored PGNs, such as clocks and move times, also work on games imported before the update. The `app` image is rebuilt from the new code on every redeploy (`pull_policy: build`). Check the `app` container logs afterwards: if a database migration fails, the container restarts in a loop and the error is printed there.
 
 ## 3. Before going public: legal checklist
 

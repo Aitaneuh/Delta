@@ -6,6 +6,7 @@ Like [ballchasing.com](https://ballchasing.com), but for chess. Upload your game
 
 - **No account needed**
 - **Import games** from any Lichess or Chess.com player by username (from the last game up to 500), or from PGN text and files, with duplicates detected automatically
+- **Clocks and time per move** when the PGN records them: `[%clk]` and `[%emt]` tags (Lichess, Chess.com and most GUIs) or engine-tournament comments such as `{+0.30/15 4.8s}` (cutechess and similar). Missing clocks or move times are worked out from the `TimeControl` tag
 - **Replay** on an interactive board, using the arrow keys: ← → to step through moves, ↑ ↓ to jump to the first or last move
 - **Computer analysis** with Stockfish running in the browser: eval bar, winning-chances graph, best-move arrow, marked inaccuracies, mistakes and blunders, and accuracy per player
 - **Estimated Elo:** a rough guess at the rating each player performed at, from their average centipawn loss
