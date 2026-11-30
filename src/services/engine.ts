@@ -13,7 +13,13 @@ export interface EngineEval {
   cp: number // Forced mates are stored as +/-MATE_SCORE
   mate: number | null // Moves to mate. 0 means the position is already checkmate.
   best: string | null // UCI, e.g. "e2e4"
+  // The engine's main line from this position, starting with `best`. Analyses saved before lines
+  // were recorded don't have it.
+  pv?: string[]
 }
+
+/** The longest line kept: enough to show how an exchange or a tactic ends. */
+export const MAX_PV_LENGTH = 10
 
 export interface EngineLimits {
   depth: number
@@ -44,6 +50,13 @@ export function parseScore(
   // "mate 0" means the side to move has already been mated
   const winning = value > 0 ? sign : -sign
   return { cp: winning * MATE_SCORE, mate: value === 0 ? 0 : value * sign }
+}
+
+/** Reads the main line from a UCI info line, e.g. "... pv e2e4 e7e5 g1f3". */
+export function parsePv(line: string): string[] | null {
+  if (!SCORE_LINE.test(line)) return null
+  const match = line.match(/ pv ((?:[a-h][1-8][a-h][1-8][qrbn]? ?)+)$/)
+  return match ? match[1]!.trim().split(' ').slice(0, MAX_PV_LENGTH) : null
 }
 
 export class StockfishEngine implements PositionEvaluator {
@@ -97,10 +110,12 @@ export class StockfishEngine implements PositionEvaluator {
     const whiteToMove = fen.split(' ')[1] === 'w'
     let score: Pick<EngineEval, 'cp' | 'mate'> = { cp: 0, mate: null }
     let best: string | null = null
+    let pv: string[] = []
 
     this.worker.postMessage(`position fen ${fen}`)
     await this.request(`go depth ${limits.depth} movetime ${limits.moveTimeMs}`, (line) => {
       score = parseScore(line, whiteToMove) ?? score
+      pv = parsePv(line) ?? pv
       if (!line.startsWith('bestmove')) return false
 
       const move = line.split(' ')[1]
@@ -108,7 +123,8 @@ export class StockfishEngine implements PositionEvaluator {
       return true
     })
 
-    return { ...score, best }
+    // The line is only kept when it agrees with the move the engine settled on
+    return { ...score, best, pv: best && pv[0] === best ? pv : best ? [best] : [] }
   }
 
   terminate(): void {

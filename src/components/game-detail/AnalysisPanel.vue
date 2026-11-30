@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useGameStore } from '@/stores/gameStore'
 import { GRADE_SYMBOLS, formatEval } from '@/services/gameAnalysis'
 import type { CoachTone } from '@/services/coach'
+import { moveLabelAt } from '@/services/coachSummary'
 import type { EloEstimate } from '@/services/eloEstimate'
 import EvalGraph from './EvalGraph.vue'
 
@@ -35,6 +36,24 @@ const TONE_STYLES: Record<CoachTone, { label: string; color: string; border: str
 const coach = computed(() => {
   const comment = store.currentCoachComment
   return comment ? { ...comment, style: TONE_STYLES[comment.tone] } : null
+})
+
+const LINE_LABELS = { refutation: 'What happens now', better: 'Better was' } as const
+
+/** "14. Rxd6" for a summary link to the position after that move. */
+function summaryMoveLabel(ply: number): string {
+  const game = store.currentGame
+  return game ? moveLabelAt({ positions: store.currentPositions, sans: game.moves }, ply) : ''
+}
+
+const summarySides = computed(() => {
+  const summary = store.coachSummary
+  const current = game.value
+  if (!summary || !current) return []
+  return [
+    { key: 'white', name: current.white_player, ...summary.white },
+    { key: 'black', name: current.black_player, ...summary.black },
+  ]
 })
 
 const ESTIMATE_HINT =
@@ -207,6 +226,23 @@ const statRows = computed(() => {
           <ul v-if="coach.details.length" class="mt-1 space-y-0.5 text-gray-400">
             <li v-for="(detail, index) in coach.details" :key="index">{{ detail }}</li>
           </ul>
+
+          <!-- Stockfish's own lines, so the explanation can be checked move by move -->
+          <div v-for="line in coach.lines" :key="line.kind" class="mt-2">
+            <p class="text-xs text-gray-500">{{ LINE_LABELS[line.kind] }}</p>
+            <div class="flex flex-wrap items-baseline gap-x-2">
+              <span class="font-mono text-xs text-gray-200">{{ line.line.notation }}</span>
+              <button
+                v-if="!store.currentVariation"
+                type="button"
+                class="cursor-pointer text-xs text-accent hover:underline"
+                @click="store.showCoachLine(line)"
+              >
+                Show on board
+              </button>
+            </div>
+            <p v-if="line.line.outcome" class="text-gray-300">{{ line.line.outcome.text }}</p>
+          </div>
         </div>
       </div>
 
@@ -243,6 +279,35 @@ const statRows = computed(() => {
           </tr>
         </tbody>
       </table>
+
+      <!-- What each player kept getting wrong in this game -->
+      <div v-if="summarySides.length" class="mt-5">
+        <h4 class="text-xs font-semibold uppercase tracking-wide text-gray-400">Coach's summary</h4>
+        <div class="mt-2 grid gap-4 sm:grid-cols-2">
+          <div v-for="side in summarySides" :key="side.key" class="min-w-0">
+            <p class="truncate text-sm font-semibold text-gray-200" :title="side.name">
+              {{ side.name }}
+            </p>
+            <ul class="mt-1 space-y-1 text-sm text-gray-400">
+              <li v-for="(point, index) in side.points" :key="index">
+                {{ point.text }}
+                <template v-for="ply in point.plies" :key="ply">
+                  <button
+                    type="button"
+                    class="ml-1 cursor-pointer whitespace-nowrap font-mono text-xs text-accent hover:underline"
+                    @click="store.goToMove(ply)"
+                  >
+                    {{ summaryMoveLabel(ply) }}
+                  </button>
+                </template>
+              </li>
+            </ul>
+            <p v-if="side.takeaway" class="mt-2 text-sm text-gray-200">
+              <span class="font-semibold">To work on:</span> {{ side.takeaway }}
+            </p>
+          </div>
+        </div>
+      </div>
     </template>
   </section>
 </template>
