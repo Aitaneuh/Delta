@@ -20,6 +20,7 @@ import { legalDests, playMove, type Variation } from '../services/variations'
 import { getEcoOpeningName } from '../data/ecoOpenings'
 import { coachMove, type CoachInput } from '../services/coach'
 import { estimateElo } from '../services/eloEstimate'
+import { clocksAt, extractMoveTimes, parseTimeControl, type MoveTime } from '../services/moveTimes'
 
 export type ImportPlatform = 'lichess' | 'chesscom'
 
@@ -125,6 +126,7 @@ export const useGameStore = defineStore('game', () => {
 
   const currentGame = ref<ParsedGame | null>(null)
   const currentPositions = ref<BoardPosition[]>([])
+  const currentMoveTimes = ref<MoveTime[] | null>(null) // Null when the PGN holds no times
   const currentMoveIndex = ref(0)
   const loading = ref(false)
   const error = ref<string | null>(null)
@@ -164,6 +166,14 @@ export const useGameStore = defineStore('game', () => {
   })
 
   const currentFen = computed(() => currentPosition.value?.fen ?? null)
+
+  /** Both clocks in the shown position. A variation shows the clocks where it branches off. */
+  const currentClocks = computed(() => {
+    const times = currentMoveTimes.value
+    if (!times || !currentGame.value) return null
+    const index = currentVariation.value?.startIndex ?? currentMoveIndex.value
+    return clocksAt(times, index, parseTimeControl(currentGame.value.time_control))
+  })
 
   const canAnalyze = computed(() => {
     const game = currentGame.value
@@ -577,12 +587,14 @@ export const useGameStore = defineStore('game', () => {
     try {
       const game = await api<ParsedGame>(`/api/games/${encodeURIComponent(id)}`)
       currentPositions.value = computePositions(game.pgn)
+      currentMoveTimes.value = extractMoveTimes(game.pgn)
       currentGame.value = game
       currentMoveIndex.value = 0
     } catch (err) {
       error.value = err instanceof Error ? err.message : 'Failed to load game'
       currentGame.value = null
       currentPositions.value = []
+      currentMoveTimes.value = null
       throw err
     } finally {
       loading.value = false
@@ -639,6 +651,7 @@ export const useGameStore = defineStore('game', () => {
     clearVariations()
     currentGame.value = null
     currentPositions.value = []
+    currentMoveTimes.value = null
     currentMoveIndex.value = 0
     error.value = null
   }
@@ -655,6 +668,7 @@ export const useGameStore = defineStore('game', () => {
     listError,
     currentGame,
     currentMoveIndex,
+    currentMoveTimes,
     loading,
     error,
     isAnalyzing,
@@ -667,6 +681,7 @@ export const useGameStore = defineStore('game', () => {
     totalPages,
     currentPosition,
     currentFen,
+    currentClocks,
     currentDests,
     currentVariation,
     gameMetadata,

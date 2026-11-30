@@ -242,7 +242,10 @@ function toParsedGame(game: Game<PgnNodeData>): ParsedGame {
     source: determineSource(site, link),
     link,
     event: tag('Event') ?? 'Unknown Event',
-    played_date: normalizeDate(tag('UTCDate') ?? tag('Date')),
+    // Engine tournaments (cutechess, ...) also write GameStartTime, e.g. "2026-11-30T12:54:04.126"
+    played_date:
+      normalizeDate(tag('UTCDate') ?? tag('Date')) ??
+      normalizeDate(tag('GameStartTime')?.slice(0, 10) ?? null),
     imported_date: new Date().toISOString(),
 
     white_player: tag('White') ?? 'Unknown',

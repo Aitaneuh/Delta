@@ -13,7 +13,7 @@ export function fetchRecentGames(username: string, max: number): Promise<string>
       max: String(max),
       perfType: STANDARD_PERF_TYPES,
       opening: 'true',
-      clocks: 'false',
+      clocks: 'true', // Shown as clocks and time per move on the game page
       evals: 'false',
       finished: 'true',
       ongoing: 'false',

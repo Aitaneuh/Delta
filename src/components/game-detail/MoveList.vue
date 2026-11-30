@@ -2,9 +2,12 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { GRADE_SYMBOLS, type MoveGrade, type MoveReport } from '@/services/gameAnalysis'
 import type { Variation } from '@/services/variations'
+import { formatSpent, type MoveTime } from '@/services/moveTimes'
 
 interface Props {
   moves: string[]
+  // Time each move took, when the PGN records it
+  moveTimes?: MoveTime[] | null
   currentMoveIndex: number
   reports?: MoveReport[]
   variations?: Variation[]
@@ -14,6 +17,7 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   reports: undefined,
+  moveTimes: null,
   variations: () => [],
   activeVariation: null,
   variationGrades: () => new Map(),
@@ -75,6 +79,12 @@ function gradeClass(index: number): string {
   return gradeColor(props.reports?.[index - 1]?.grade)
 }
 
+/** How long the move that produced this position took, e.g. "4.8s". */
+function spentLabel(index: number): string {
+  const spent = props.moveTimes?.[index - 1]?.spent
+  return spent === null || spent === undefined ? '' : formatSpent(spent)
+}
+
 function isActiveMoveIndex(index: number): boolean {
   return !props.activeVariation && props.currentMoveIndex === index
 }
@@ -121,17 +131,21 @@ watch(
 
         <div class="flex-1 min-w-0 grid grid-cols-2 gap-1">
           <!-- White move -->
-          <button v-if="pair.white" class="flex-1 text-left px-2 py-1 rounded font-mono text-xs transition cursor-pointer" :class="isActiveMoveIndex(pair.whiteIndex)
+          <button v-if="pair.white" class="flex items-baseline min-w-0 text-left px-2 py-1 rounded font-mono text-xs transition cursor-pointer" :class="isActiveMoveIndex(pair.whiteIndex)
             ? 'bg-accent text-white font-semibold'
             : 'text-gray-300 hover:bg-gray-800'" :data-active="isActiveMoveIndex(pair.whiteIndex)" @click="handleMoveClick(pair.whiteIndex)">
-            {{ pair.white }}<span class="font-bold" :class="gradeClass(pair.whiteIndex)">{{ gradeSymbol(pair.whiteIndex) }}</span>
+            <span>{{ pair.white }}<span class="font-bold" :class="gradeClass(pair.whiteIndex)">{{ gradeSymbol(pair.whiteIndex) }}</span></span>
+            <span v-if="spentLabel(pair.whiteIndex)" class="ml-auto pl-1 text-[10px] tabular-nums"
+              :class="isActiveMoveIndex(pair.whiteIndex) ? 'text-white/80' : 'text-gray-500'">{{ spentLabel(pair.whiteIndex) }}</span>
           </button>
 
           <!-- Black move -->
-          <button v-if="pair.black" class="flex-1 text-left px-2 py-1 rounded font-mono text-xs transition cursor-pointer" :class="isActiveMoveIndex(pair.blackIndex!)
+          <button v-if="pair.black" class="flex items-baseline min-w-0 text-left px-2 py-1 rounded font-mono text-xs transition cursor-pointer" :class="isActiveMoveIndex(pair.blackIndex!)
             ? 'bg-accent text-white font-semibold'
             : 'text-gray-300 hover:bg-gray-800'" :data-active="isActiveMoveIndex(pair.blackIndex!)" @click="handleMoveClick(pair.blackIndex!)">
-            {{ pair.black }}<span class="font-bold" :class="gradeClass(pair.blackIndex!)">{{ gradeSymbol(pair.blackIndex!) }}</span>
+            <span>{{ pair.black }}<span class="font-bold" :class="gradeClass(pair.blackIndex!)">{{ gradeSymbol(pair.blackIndex!) }}</span></span>
+            <span v-if="spentLabel(pair.blackIndex!)" class="ml-auto pl-1 text-[10px] tabular-nums"
+              :class="isActiveMoveIndex(pair.blackIndex!) ? 'text-white/80' : 'text-gray-500'">{{ spentLabel(pair.blackIndex!) }}</span>
           </button>
         </div>
       </div>

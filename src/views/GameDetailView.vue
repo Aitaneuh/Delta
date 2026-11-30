@@ -10,6 +10,7 @@ import GameInfo from '../components/game-detail/GameInfo.vue'
 import GameControls from '../components/game-detail/GameControls.vue'
 import EvalBar from '../components/game-detail/EvalBar.vue'
 import AnalysisPanel from '../components/game-detail/AnalysisPanel.vue'
+import PlayerClock from '../components/game-detail/PlayerClock.vue'
 import { formatEval, whiteWinPercent } from '../services/gameAnalysis'
 
 const route = useRoute()
@@ -57,6 +58,8 @@ watch(
 const barEval = computed(
   () => gameStore.currentEval ?? (gameStore.isEvaluatingVariation ? lastShownEval.value : null),
 )
+
+const sideToMove = computed(() => (gameStore.currentFen?.split(' ')[1] === 'b' ? 'black' : 'white'))
 
 const handleGoToMove = (index: number) => {
   gameStore.goToMove(index)
@@ -132,7 +135,23 @@ onBeforeUnmount(() => {
           <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_24rem] gap-6 items-start">
             <!-- Left Column: Chessboard + Controls. Capped so the board and controls fit on screen. -->
             <div class="min-w-0 flex flex-col gap-2">
-              <div class="min-w-0 w-full mx-auto max-w-[max(20rem,calc(100dvh-16rem))]">
+              <div
+                class="min-w-0 w-full mx-auto"
+                :class="
+                  gameStore.currentClocks
+                    ? 'max-w-[max(20rem,calc(100dvh-20rem))]'
+                    : 'max-w-[max(20rem,calc(100dvh-16rem))]'
+                "
+              >
+                <!-- Clocks, when the PGN records move times. The board always shows White at the bottom. -->
+                <PlayerClock
+                  v-if="gameStore.currentClocks"
+                  class="mb-1.5"
+                  :name="gameStore.gameMetadata.black"
+                  color="black"
+                  :seconds="gameStore.currentClocks.black"
+                  :active="sideToMove === 'black'"
+                />
                 <div class="flex items-stretch gap-1.5 sm:gap-2">
                   <EvalBar
                     v-if="barEval"
@@ -152,6 +171,15 @@ onBeforeUnmount(() => {
                   </div>
                 </div>
 
+                <PlayerClock
+                  v-if="gameStore.currentClocks"
+                  class="mt-1.5"
+                  :name="gameStore.gameMetadata.white"
+                  color="white"
+                  :seconds="gameStore.currentClocks.white"
+                  :active="sideToMove === 'white'"
+                />
+
                 <GameControls
                   :is-at-start="gameStore.isAtStart"
                   :is-at-end="gameStore.isAtEnd"
@@ -170,6 +198,7 @@ onBeforeUnmount(() => {
               <div class="h-72 lg:h-[26rem]">
                 <MoveList
                   :moves="gameStore.currentGame.moves"
+                  :move-times="gameStore.currentMoveTimes"
                   :current-move-index="gameStore.currentMoveIndex"
                   :reports="gameStore.analysisReport?.moves"
                   :variations="gameStore.variations"
