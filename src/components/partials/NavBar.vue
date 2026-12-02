@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useRoute } from 'vue-router'
+
 // Bound rather than written in the template, so the build doesn't try to import it as a module
 const logoUrl = '/images/delta_analyzer_logo_white_red.png'
 
@@ -6,7 +8,12 @@ const links = [
   { to: '/explore', label: 'Explore' },
   { to: '/import', label: 'Import' },
   { to: '/stats', label: 'Statistics' },
+  { to: '/tools', label: 'Tools' },
 ]
+
+const route = useRoute()
+// "Tools" stays highlighted on each tool's own page
+const isActive = (to: string) => route.path === to || route.path.startsWith(`${to}/`)
 </script>
 
 <template>
@@ -36,6 +43,7 @@ const links = [
           <router-link
             :to="link.to"
             class="nav-link py-1 text-[11px] uppercase tracking-[0.2em] text-gray-400 transition-colors hover:text-gray-100"
+            :class="{ active: isActive(link.to) }"
             >{{ link.label }}</router-link
           >
         </li>
@@ -49,7 +57,7 @@ const links = [
   border-bottom: 1px solid transparent;
 }
 
-.nav-link.router-link-active {
+.nav-link.active {
   color: var(--color-gray-100);
   border-bottom-color: var(--color-accent);
 }

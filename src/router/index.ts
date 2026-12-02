@@ -10,6 +10,17 @@ const routes = [
   { path: '/explore', name: 'explore', component: HomeView },
   { path: '/import', name: 'import', component: ImportView },
   { path: '/stats', name: 'stats', component: () => import('../views/StatsView.vue') },
+  { path: '/tools', name: 'tools', component: () => import('../views/ToolsView.vue') },
+  {
+    path: '/tools/analysis',
+    name: 'analysis-board',
+    component: () => import('../views/AnalysisBoardView.vue'),
+  },
+  {
+    path: '/tools/openings',
+    name: 'opening-explorer',
+    component: () => import('../views/OpeningExplorerView.vue'),
+  },
 
   { path: '/game/:id', name: 'game-detail', component: GameDetailView },
   {
