@@ -34,6 +34,12 @@ const site = useSiteInfo()
           imported here only if you choose to import them after playing.
         </li>
         <li>
+          <strong>Games against Argus:</strong> when a game on the "Play Argus" page ends, the
+          site counts its result for the engine's public statistics: the Argus version, who won
+          and how, your color, the number of moves, the thinking time and the day. Nothing in it
+          identifies you, and the moves themselves are not kept.
+        </li>
+        <li>
           <strong>Technical data:</strong> your IP address is used briefly, in memory, to limit
           abuse. The application doesn't write it to its logs. The web server in front of the site
           may keep ordinary access logs for security for up to 14 days.

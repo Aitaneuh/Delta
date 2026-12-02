@@ -21,6 +21,11 @@ export const config = {
   trustProxyHops: Number(process.env.TRUST_PROXY_HOPS ?? 1),
   lichessUrl: (process.env.LICHESS_URL ?? 'https://lichess.org').replace(/\/+$/, ''),
   chesscomUrl: (process.env.CHESSCOM_URL ?? 'https://api.chess.com').replace(/\/+$/, ''),
+  // Sites allowed to read Delta's public Argus statistics from the browser
+  argusSiteOrigins: (process.env.ARGUS_SITE_ORIGINS ?? 'https://argus.aitaneuh.com')
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean),
   site: {
     operatorName: legal('OPERATOR_NAME', '[your full name]'),
     operatorAddress: legal('OPERATOR_ADDRESS', '[your postal address]'),

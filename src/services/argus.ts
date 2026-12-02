@@ -4,8 +4,10 @@
  * the native engine at 0.2 s per position: rough guides (about ±150), not game ratings.
  */
 import type { ArgusRequest, ArgusResponse } from '@/workers/argusWorker'
+import { api } from './api'
 
 export const ARGUS_REPO_URL = 'https://github.com/Aitaneuh/Argus'
+export const ARGUS_SITE_URL = 'https://argus.aitaneuh.com'
 
 export interface ArgusLevel {
   version: string
@@ -116,4 +118,36 @@ export class ArgusEngine {
     this.worker.terminate()
     this.pending.clear()
   }
+}
+
+/** A finished game, reported without anything that identifies the player. */
+export interface ArgusResult {
+  version: string
+  winner: 'argus' | 'player' | 'draw'
+  reason: string
+  playerColor: 'white' | 'black'
+  plies: number
+  moveTimeMs: number
+}
+
+export interface ArgusVersionStats {
+  version: string
+  games: number
+  argusWins: number
+  draws: number
+  playerWins: number
+  argusScore: number // Argus's points per game, 0 to 1
+  averageMoves: number
+}
+
+export async function reportArgusResult(result: ArgusResult): Promise<void> {
+  try {
+    await api('/api/argus/results', { method: 'POST', body: result })
+  } catch {
+    // The statistics just miss this game
+  }
+}
+
+export function fetchArgusStats() {
+  return api<{ versions: ArgusVersionStats[]; totalGames: number }>('/api/argus/stats')
 }

@@ -7,7 +7,13 @@ import MoveList from '@/components/game-detail/MoveList.vue'
 import ToolHeader from '@/components/tools/ToolHeader.vue'
 import { START_FEN, useBoardLine } from '@/composables/useBoardLine'
 import { useBoardKeys } from '@/composables/useBoardKeys'
-import { ARGUS_LEVELS, ArgusEngine, THINKING_TIMES, type ArgusLevel } from '@/services/argus'
+import {
+  ARGUS_LEVELS,
+  ArgusEngine,
+  THINKING_TIMES,
+  reportArgusResult,
+  type ArgusLevel,
+} from '@/services/argus'
 
 type Phase = 'setup' | 'playing' | 'over'
 
@@ -60,7 +66,24 @@ const result = computed(() => {
 })
 
 watch(result, (ended) => {
-  if (ended && phase.value === 'playing') phase.value = 'over'
+  if (!ended || phase.value !== 'playing') return
+  phase.value = 'over'
+  // Counted in Argus's public statistics, without anything that identifies the player
+  const outcome = line.outcome.value
+  void reportArgusResult({
+    version: level.value.version,
+    winner: resigned.value
+      ? 'argus'
+      : !outcome?.winner
+        ? 'draw'
+        : outcome.winner === playerColor.value
+          ? 'player'
+          : 'argus',
+    reason: resigned.value ? 'resignation' : (outcome?.reason ?? 'resignation'),
+    playerColor: playerColor.value,
+    plies: line.moves.value.length,
+    moveTimeMs: level.value.usesTime ? thinkingTime.value : 0,
+  })
 })
 
 async function argusMove() {
@@ -194,7 +217,8 @@ onBeforeUnmount(() => {
           <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-2">Level</h2>
           <p class="mb-4 text-sm text-gray-400 leading-relaxed">
             Argus is our chess engine. Every version is here, from the first one that played random
-            moves to the latest. It runs in your browser, and nothing is saved.
+            moves to the latest. It runs in your browser. Only the result of each finished game is
+            counted, anonymously, in Argus's statistics.
             <router-link to="/argus" class="text-accent hover:underline"
               >More about Argus</router-link
             >.

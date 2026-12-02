@@ -6,6 +6,7 @@ import router from '../router'
 // Argus answers from a script instead of running in a worker
 const replies: string[] = []
 const requests: { version: string; moves: string[]; moveTimeMs: number }[] = []
+const reported: unknown[] = []
 vi.mock('@/services/argus', async (importOriginal) => {
   const original = await importOriginal<typeof import('../services/argus')>()
   class ArgusEngine {
@@ -15,7 +16,11 @@ vi.mock('@/services/argus', async (importOriginal) => {
     }
     terminate() {}
   }
-  return { ...original, ArgusEngine }
+  return {
+    ...original,
+    ArgusEngine,
+    reportArgusResult: async (result: unknown) => void reported.push(result),
+  }
 })
 
 const { default: PlayArgusView } = await import('../views/PlayArgusView.vue')
@@ -58,6 +63,16 @@ describe('Play Argus', () => {
     await flushPromises()
 
     expect(status()).toBe('Argus v4 wins by checkmate.')
+    expect(reported).toEqual([
+      {
+        version: 'v4',
+        winner: 'argus',
+        reason: 'checkmate',
+        playerColor: 'white',
+        plies: 4,
+        moveTimeMs: 3000,
+      },
+    ])
     expect(board().props('dests').size).toBe(0)
     expect(wrapper.text()).toContain('Analyze the game')
   })
