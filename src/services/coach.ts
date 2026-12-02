@@ -1,8 +1,9 @@
 /**
  * The coach: explains a move in plain words, from the engine's evaluations before and after it.
  * It runs entirely in the browser with simple board checks (hanging pieces, forks, mates, missed
- * captures), so it needs no outside service. It only describes what the engine's single best
- * reply or best alternative shows; deeper reasons fall back to describing the evaluation swing.
+ * captures) and the engine's own lines, so it needs no outside service. Everything it says comes
+ * from Stockfish's moves and the board: a material claim is only made when the line actually
+ * wins that material and the evaluation agrees.
  */
 import { attacks } from 'chessops/attacks'
 import { Chess, normalizeMove } from 'chessops/chess'
@@ -11,6 +12,7 @@ import { parseSan } from 'chessops/san'
 import { isNormal, type Color, type NormalMove, type Role } from 'chessops/types'
 import { makeSquare, opposite, parseUci } from 'chessops/util'
 import { formatEval } from './gameAnalysis'
+import { readLine, type EngineLine } from './lines'
 import { whiteWinPercent, type MoveGrade, type PositionEval } from './moveScoring'
 
 export interface CoachInput {
@@ -24,10 +26,26 @@ export interface CoachInput {
 
 export type CoachTone = 'best' | 'good' | MoveGrade
 
+/** A kind of error, used to spot what a player keeps getting wrong over a game. */
+export type AllowedMotif = 'mate' | 'hanging' | 'fork' | 'material'
+export type MissedMotif = 'mate' | 'material' | 'fork'
+
+/** An engine line the coach shows, which can be played out on the board. */
+export interface CoachLine {
+  kind: 'refutation' | 'better'
+  line: EngineLine // As written: a refutation starts with the move that was played
+  // What to play on the board, and from where: a refutation starts after the move played
+  boardMoves: string[]
+  from: 'before' | 'after'
+}
+
 export interface CoachComment {
   tone: CoachTone
   headline: string
   details: string[]
+  lines: CoachLine[]
+  allowed: AllowedMotif | null
+  missed: MissedMotif | null
 }
 
 const VALUES: Record<Role, number> = { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9, king: 100 }
@@ -146,11 +164,15 @@ function gradeHeadline(san: string, grade: MoveGrade): string {
 }
 
 /** Why a bad move was bad: what the opponent can now do. */
-function explainThreat(input: CoachInput, mover: Color, played: NormalMove): string[] {
+function explainThreat(
+  input: CoachInput,
+  mover: Color,
+  played: NormalMove,
+): { details: string[]; motif: AllowedMotif | null } {
   const details: string[] = []
   const opponent = opposite(mover)
   const position = positionFromFen(input.fenBefore)
-  if (!position) return details
+  if (!position) return { details, motif: null }
   const afterMove = position.clone()
   afterMove.play(played)
 
@@ -162,11 +184,11 @@ function explainThreat(input: CoachInput, mover: Color, played: NormalMove): str
         ? `It allows ${input.after.bestSan ?? 'mate'}, checkmate.`
         : `It allows ${SIDE[opponent]} a forced mate in ${mateAgainst}${start}.`,
     )
-    return details
+    return { details, motif: 'mate' }
   }
 
   const reply = input.after.best ? toMove(afterMove, input.after.best, 'uci') : null
-  if (!reply) return details
+  if (!reply) return { details, motif: null }
   const replySan = input.after.bestSan ?? makeSquare(reply.to)
 
   // Taking back on the square the move just captured on is a trade, not a loss, unless the piece
@@ -203,7 +225,8 @@ function explainThreat(input: CoachInput, mover: Color, played: NormalMove): str
           : `The ${where} was under attack and still is: ${SIDE[opponent]} takes it with ${replySan}.`,
       )
     }
-    return details
+    // A pawn left en prise is lost material, not a hanging piece
+    return { details, motif: capture.role === 'pawn' ? null : 'hanging' }
   }
 
   const fork = describeFork(afterMove, reply)
@@ -212,45 +235,118 @@ function explainThreat(input: CoachInput, mover: Color, played: NormalMove): str
     details.push(
       `It allows ${replySan}, ${article(forker)} fork that attacks the ${listRoles(fork)} at once.`,
     )
-    return details
+    return { details, motif: 'fork' }
   }
 
-  const check = afterMove.clone()
-  check.play(reply)
-  details.push(
-    check.isCheck()
-      ? `${SIDE[opponent]} answers with ${replySan}, a strong check.`
-      : `${SIDE[opponent]}'s best reply is ${replySan}.`,
-  )
-  return details
+  // Without a simple tactic, the engine's line shows what happens. Only when there is no line
+  // does the coach fall back to naming the reply.
+  if (!input.after.pv || input.after.pv.length < 2) {
+    const check = afterMove.clone()
+    check.play(reply)
+    details.push(
+      check.isCheck()
+        ? `${SIDE[opponent]} answers with ${replySan}, a strong check.`
+        : `${SIDE[opponent]}'s best reply is ${replySan}.`,
+    )
+  }
+  return { details, motif: null }
 }
 
 /** What the player could have done instead. */
-function explainMissed(input: CoachInput, mover: Color): string[] {
+function explainMissed(
+  input: CoachInput,
+  mover: Color,
+): { details: string[]; motif: MissedMotif | null } {
   const position = positionFromFen(input.fenBefore)
   const best = input.before.best && position ? toMove(position, input.before.best, 'uci') : null
   const bestSan = input.before.bestSan
-  if (!position || !best || !bestSan) return []
+  if (!position || !best || !bestSan) return { details: [], motif: null }
 
   const mate = mateFor(mover, input.before)
   if (mate !== null) {
-    return [
-      mate === 1
-        ? `${bestSan} was checkmate.`
-        : `${SIDE[mover]} had a forced mate in ${mate}, starting with ${bestSan}.`,
-    ]
+    return {
+      details: [
+        mate === 1
+          ? `${bestSan} was checkmate.`
+          : `${SIDE[mover]} had a forced mate in ${mate}, starting with ${bestSan}.`,
+      ],
+      motif: 'mate',
+    }
   }
 
   const capture = describeCapture(position, best)
-  if (capture?.wins) return [`${SIDE[mover]} missed ${bestSan}, which wins the ${capture.role}.`]
+  if (capture?.wins) {
+    return {
+      details: [`${SIDE[mover]} missed ${bestSan}, which wins the ${capture.role}.`],
+      motif: 'material',
+    }
+  }
 
   const fork = describeFork(position, best)
   if (fork) {
     const forker = position.board.get(best.from)!.role
-    return [`${SIDE[mover]} missed ${bestSan}, ${article(forker)} fork of the ${listRoles(fork)}.`]
+    return {
+      details: [
+        `${SIDE[mover]} missed ${bestSan}, ${article(forker)} fork of the ${listRoles(fork)}.`,
+      ],
+      motif: 'fork',
+    }
   }
 
-  return [`Better was ${bestSan}.`]
+  // The better move's full line is shown instead, when there is one
+  if (input.before.pv && input.before.pv.length >= 2) return { details: [], motif: null }
+  return { details: [`Better was ${bestSan}.`], motif: null }
+}
+
+/**
+ * Keeps a line's material claim only when the evaluation backs it up, so a line cut off in the
+ * middle of an exchange, or a plain recapture, is never sold as winning material.
+ */
+function trustedLine(line: EngineLine | null, evaluation: PositionEval): EngineLine | null {
+  if (!line?.outcome) return line
+  const winnerMates = mateFor(line.outcome.winner, evaluation) !== null
+  const winnerCp = line.outcome.winner === 'white' ? evaluation.cp : -evaluation.cp
+  const needed = Math.min(400, 50 * line.outcome.points)
+  return winnerMates || winnerCp >= needed ? line : { ...line, outcome: null }
+}
+
+const toUci = (move: NormalMove) =>
+  `${makeSquare(move.from)}${makeSquare(move.to)}${move.promotion?.[0] ?? ''}`
+
+/** The engine's lines for a bad move: what the opponent does now, and what was better. */
+function buildLines(input: CoachInput, mover: Color, played: NormalMove): CoachLine[] {
+  const lines: CoachLine[] = []
+
+  // The played move starts the line, so whatever it captured is counted too
+  const afterPv = input.after.pv ?? []
+  if (afterPv.length > 0) {
+    const line = trustedLine(readLine(input.fenBefore, [toUci(played), ...afterPv]), input.after)
+    if (line && line.moves.length > 1) {
+      // A refutation only reports material the opponent wins
+      const outcome = line.outcome?.winner === mover ? null : line.outcome
+      lines.push({
+        kind: 'refutation',
+        line: { ...line, outcome },
+        boardMoves: afterPv,
+        from: 'after',
+      })
+    }
+  }
+
+  const beforePv = input.before.pv ?? []
+  if (beforePv.length > 0 && bare(input.san) !== bare(input.before.bestSan)) {
+    const line = trustedLine(readLine(input.fenBefore, beforePv), input.before)
+    if (line) {
+      const outcome = line.outcome?.winner === mover ? line.outcome : null
+      lines.push({
+        kind: 'better',
+        line: { ...line, outcome },
+        boardMoves: beforePv,
+        from: 'before',
+      })
+    }
+  }
+  return lines
 }
 
 function describeSwing(mover: Color, input: CoachInput): string {
@@ -273,7 +369,14 @@ export function coachMove(input: CoachInput): CoachComment | null {
   const opponentErred = input.previousGrade === 'mistake' || input.previousGrade === 'blunder'
 
   if (input.after.mate === 0) {
-    return { tone: 'best', headline: `${input.san} is checkmate.`, details: [] }
+    return {
+      tone: 'best',
+      headline: `${input.san} is checkmate.`,
+      details: [],
+      lines: [],
+      allowed: null,
+      missed: null,
+    }
   }
 
   if (!input.grade) {
@@ -296,17 +399,34 @@ export function coachMove(input: CoachInput): CoachComment | null {
       tone: isBest ? 'best' : 'good',
       headline: isBest ? `${input.san} is the best move.` : `${input.san} is a good move.`,
       details,
+      lines: [],
+      allowed: null,
+      missed: null,
     }
   }
 
-  const details = [...explainThreat(input, mover, played)]
+  const threat = explainThreat(input, mover, played)
+  const missed = explainMissed(input, mover)
+  const lines = buildLines(input, mover, played)
+
+  const details = [...threat.details]
   if (opponentErred) {
     details.push(
       `${SIDE[opposite(mover)]}'s last move was a mistake, and this lets the chance slip.`,
     )
   }
-  details.push(...explainMissed(input, mover))
-  details.push(describeSwing(mover, input))
+  details.push(...missed.details)
+  // Once the move allows mate, the swing in numbers says nothing more
+  if (threat.motif !== 'mate') details.push(describeSwing(mover, input))
 
-  return { tone: input.grade, headline: gradeHeadline(input.san, input.grade), details }
+  const refutation = lines.find((line) => line.kind === 'refutation')?.line.outcome
+  const better = lines.find((line) => line.kind === 'better')?.line.outcome
+  return {
+    tone: input.grade,
+    headline: gradeHeadline(input.san, input.grade),
+    details,
+    lines,
+    allowed: threat.motif ?? (refutation ? 'material' : null),
+    missed: missed.motif ?? (better ? 'material' : null),
+  }
 }

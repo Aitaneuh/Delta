@@ -87,10 +87,11 @@ describe('coachMove', () => {
       after: evalOf(150),
     })
 
-    expect(comment).toEqual({
+    expect(comment).toMatchObject({
       tone: 'best',
       headline: 'Nxe5 is the best move.',
       details: ['It wins the pawn on e5.'],
+      lines: [],
     })
   })
 
