@@ -42,11 +42,11 @@ async function copy() {
 </script>
 
 <template>
-  <form class="bg-surface border border-gray-800 rounded-lg p-3" @submit.prevent="submit">
-    <label for="fen-input" class="block text-xs uppercase tracking-wider text-gray-500 mb-1.5">
+  <form @submit.prevent="submit">
+    <label for="fen-input" class="block text-gray-500 mb-1.5">
       FEN
     </label>
-    <div class="flex flex-col sm:flex-row gap-2">
+    <div class="flex flex-col gap-2">
       <input
         id="fen-input"
         v-model="draft"
@@ -54,7 +54,7 @@ async function copy() {
         spellcheck="false"
         autocomplete="off"
         placeholder="Paste a FEN and press Load"
-        class="min-w-0 flex-1 bg-ink border border-gray-700 rounded p-2 font-mono text-xs outline-none focus:border-accent"
+        class="w-full min-w-0 bg-ink border border-gray-700 rounded p-2 font-mono text-xs outline-none focus:border-accent"
         @input="editing = true"
       />
       <div class="flex gap-2">
