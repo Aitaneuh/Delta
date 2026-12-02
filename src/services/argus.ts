@@ -5,6 +5,8 @@
  */
 import type { ArgusRequest, ArgusResponse } from '@/workers/argusWorker'
 
+export const ARGUS_REPO_URL = 'https://github.com/Aitaneuh/Argus'
+
 export interface ArgusLevel {
   version: string
   name: string
