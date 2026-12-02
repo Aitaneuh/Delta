@@ -3,7 +3,7 @@
  * different move replaces the rest of the line, like a single-line analysis board.
  */
 import { computed, ref } from 'vue'
-import { normalizeMove } from 'chessops/chess'
+import { normalizeMove, type Chess } from 'chessops/chess'
 import { chessgroundDests, chessgroundMove } from 'chessops/compat'
 import { makeFen, parseFen } from 'chessops/fen'
 import { makeSan } from 'chessops/san'
@@ -15,13 +15,32 @@ import { positionFromFen } from '@/services/openingBook'
 export const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
 
 export interface LineMove {
-  uci: string
+  uci: string // Standard UCI, castling included ("e1g1")
   san: string
   fen: string // The position after the move
   moveNumber: number
   color: Color // The side that played it
   lastMove: SquareName[]
   check: Color | false
+}
+
+/**
+ * The move in the UCI form engines expect: castling as the king moving two squares ("e1g1"),
+ * where chessops writes the king taking its own rook ("e1h1").
+ */
+export function standardUci(position: Chess, move: Move): string {
+  if (isNormal(move) && position.board.get(move.from)?.role === 'king') {
+    const target = position.board.get(move.to)
+    if (target?.role === 'rook' && target.color === position.turn) {
+      return makeUci({ from: move.from, to: move.to > move.from ? move.from + 2 : move.from - 2 })
+    }
+  }
+  return makeUci(move)
+}
+
+export interface GameOutcome {
+  winner: Color | null // Null for a draw
+  reason: string // e.g. "checkmate", "threefold repetition"
 }
 
 /** Why a FEN can't be used, or null if it can. */
@@ -51,6 +70,24 @@ export function useBoardLine(initialFen = START_FEN) {
     const position = positionFromFen(fen.value)
     return position ? chessgroundDests(position) : new Map<SquareName, SquareName[]>()
   })
+  /** How the game stands in the shown position: over, and why, or null while it goes on. */
+  const outcome = computed<GameOutcome | null>(() => {
+    const position = positionFromFen(fen.value)
+    if (!position) return null
+    if (position.isCheckmate())
+      return { winner: position.turn === 'white' ? 'black' : 'white', reason: 'checkmate' }
+    if (position.isStalemate()) return { winner: null, reason: 'stalemate' }
+    if (position.isInsufficientMaterial()) return { winner: null, reason: 'insufficient material' }
+    if (position.halfmoves >= 100) return { winner: null, reason: 'the fifty-move rule' }
+
+    // Threefold repetition: same placement, side to move, castling and en passant
+    const key = (shown: string) => shown.split(' ').slice(0, 4).join(' ')
+    const fens = [startFen.value, ...moves.value.slice(0, index.value).map((move) => move.fen)]
+    const repeats = fens.filter((shown) => key(shown) === key(fen.value)).length
+    if (repeats >= 3) return { winner: null, reason: 'threefold repetition' }
+    return null
+  })
+
   const isAtStart = computed(() => index.value === 0)
   const isAtEnd = computed(() => index.value >= moves.value.length)
 
@@ -61,7 +98,7 @@ export function useBoardLine(initialFen = START_FEN) {
     const move = normalizeMove(position, raw)
     if (!position.isLegal(move)) return false
 
-    const uci = makeUci(move)
+    const uci = standardUci(position, move)
     // Playing the move that already follows keeps the rest of the line
     if (moves.value[index.value]?.uci === uci) {
       index.value++
@@ -129,6 +166,7 @@ export function useBoardLine(initialFen = START_FEN) {
     check,
     turn,
     dests,
+    outcome,
     isAtStart,
     isAtEnd,
     playBoardMove,
