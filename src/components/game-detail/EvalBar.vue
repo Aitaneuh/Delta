@@ -2,6 +2,8 @@
 defineProps<{
   whitePercent: number
   label: string
+  // Black at the bottom of the board: White's share then fills from the top
+  flipped?: boolean
 }>()
 </script>
 
@@ -12,7 +14,8 @@ defineProps<{
       class="relative w-3 sm:w-5 flex-1 overflow-hidden rounded bg-gray-800 border border-gray-800"
     >
       <div
-        class="absolute inset-x-0 bottom-0 bg-gray-100 transition-[height] duration-200"
+        class="absolute inset-x-0 bg-gray-100 transition-[height] duration-200"
+        :class="flipped ? 'top-0' : 'bottom-0'"
         :style="{ height: `${whitePercent}%` }"
       ></div>
       <div class="absolute inset-x-0 top-1/2 h-px bg-gray-500"></div>
