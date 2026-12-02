@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import ChessBoard from '@/components/game-detail/ChessBoard.vue'
 import GameControls from '@/components/game-detail/GameControls.vue'
 import MoveList from '@/components/game-detail/MoveList.vue'
@@ -11,7 +12,9 @@ import { ARGUS_LEVELS, ArgusEngine, THINKING_TIMES, type ArgusLevel } from '@/se
 type Phase = 'setup' | 'playing' | 'over'
 
 const phase = ref<Phase>('setup')
-const level = ref<ArgusLevel>(ARGUS_LEVELS[ARGUS_LEVELS.length - 1]!)
+// A link can pick the version, e.g. /tools/argus?level=v4; the latest one otherwise
+const linkedLevel = ARGUS_LEVELS.find((option) => option.version === useRoute().query.level)
+const level = ref<ArgusLevel>(linkedLevel ?? ARGUS_LEVELS[ARGUS_LEVELS.length - 1]!)
 const colorChoice = ref<'white' | 'black' | 'random'>('white')
 const thinkingTime = ref(THINKING_TIMES[0]!)
 
@@ -170,7 +173,16 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="bg-ink">
-    <ToolHeader title="Play Argus" :details="headerDetails" />
+    <ToolHeader title="Play Argus" :details="headerDetails">
+      <template #actions>
+        <router-link
+          to="/argus"
+          class="hidden sm:inline-block shrink-0 text-sm text-accent hover:underline"
+        >
+          About Argus →
+        </router-link>
+      </template>
+    </ToolHeader>
 
     <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-6">
       <!-- Setup: the levels on the left, the game's options on the right -->
@@ -183,6 +195,9 @@ onBeforeUnmount(() => {
           <p class="mb-4 text-sm text-gray-400 leading-relaxed">
             Argus is our chess engine. Every version is here, from the first one that played random
             moves to the latest. It runs in your browser, and nothing is saved.
+            <router-link to="/argus" class="text-accent hover:underline"
+              >More about Argus</router-link
+            >.
           </p>
           <ul class="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Argus version">
             <li v-for="option in ARGUS_LEVELS" :key="option.version">

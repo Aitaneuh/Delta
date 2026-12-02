@@ -99,3 +99,22 @@ describe('Play Argus', () => {
     expect(status()).toBe('You resigned. Argus v6 wins.')
   })
 })
+
+describe('Argus links', () => {
+  it('starts on the version named in the link', async () => {
+    await router.push({ path: '/tools/argus', query: { level: 'v3' } })
+    const wrapper = mount(PlayArgusView, { global: { plugins: [createPinia(), router] } })
+    const checked = wrapper.get('[role="radio"][aria-checked="true"]')
+    expect(checked.text()).toContain('Argus v3')
+  })
+
+  it('has an about page with the repository and a way to play each version', async () => {
+    const { default: ArgusView } = await import('../views/ArgusView.vue')
+    await router.push('/argus')
+    const wrapper = mount(ArgusView, { global: { plugins: [router] } })
+    const links = wrapper.findAll('a').map((a) => a.attributes('href'))
+    expect(links).toContain('https://github.com/Aitaneuh/Argus')
+    expect(links).toContain('/tools/argus?level=v4')
+    expect(wrapper.text()).toContain('~2560')
+  })
+})
