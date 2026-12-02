@@ -15,6 +15,11 @@ const TOOLS = [
     name: 'Play Argus',
     text: 'Play a game against our own chess engine, from the version that moves at random to the latest one, then step through the game on the analysis board.',
   },
+  {
+    to: '/tools/lichess',
+    name: 'Play on Lichess',
+    text: 'Connect your Lichess account, play a real game against a player or the Lichess AI, then import it and analyze it here in one click.',
+  },
 ]
 </script>
 

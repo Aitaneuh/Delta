@@ -27,7 +27,7 @@ await app.register(helmet, {
       styleSrc: ["'self'", "'unsafe-inline'"], // Vue style bindings and the board library
       imgSrc: ["'self'", 'data:'], // Chess pieces are embedded images
       fontSrc: ["'self'", 'data:'], // The build embeds the smallest font files in the CSS
-      connectSrc: ["'self'"],
+      connectSrc: ["'self'", 'https://lichess.org'], // The Lichess play page talks to Lichess directly
       workerSrc: ["'self'"],
       objectSrc: ["'none'"],
       baseUri: ["'self'"],
