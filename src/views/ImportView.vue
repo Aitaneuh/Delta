@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   ACCOUNT_IMPORT_SIZES,
@@ -21,8 +21,47 @@ const importError = ref<string | null>(null)
 const requestAnalysis = ref(false)
 const isSubmitting = ref(false)
 const acceptedPermanent = ref(false)
-const platform = ref<ImportPlatform>('lichess')
-const username = ref('')
+// The last username imported on each site, kept in this browser only
+const SAVED_ACCOUNTS_KEY = 'delta:import-accounts'
+
+interface SavedAccounts {
+  platform: ImportPlatform
+  usernames: Partial<Record<ImportPlatform, string>>
+}
+
+function loadSavedAccounts(): SavedAccounts {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVED_ACCOUNTS_KEY) ?? 'null')
+    if (saved && PLATFORMS.some((p) => p.value === saved.platform)) {
+      return { platform: saved.platform, usernames: saved.usernames ?? {} }
+    }
+  } catch {
+    // Storage blocked or unreadable: start empty
+  }
+  return { platform: 'lichess', usernames: {} }
+}
+
+function saveAccount(site: ImportPlatform, name: string) {
+  savedAccounts.platform = site
+  savedAccounts.usernames[site] = name
+  try {
+    localStorage.setItem(SAVED_ACCOUNTS_KEY, JSON.stringify(savedAccounts))
+  } catch {
+    // Storage blocked or full: the name just isn't remembered
+  }
+}
+
+const savedAccounts = loadSavedAccounts()
+const platform = ref<ImportPlatform>(savedAccounts.platform)
+const username = ref(savedAccounts.usernames[savedAccounts.platform] ?? '')
+
+// Switching site brings back the name used there, unless one is being typed
+watch(platform, (site, previous) => {
+  const current = username.value.trim()
+  if (!current || current === savedAccounts.usernames[previous]) {
+    username.value = savedAccounts.usernames[site] ?? ''
+  }
+})
 const accountCount = ref(25)
 const accountResult = ref<ImportResult | null>(null)
 
@@ -108,6 +147,7 @@ const handleAccountImport = async () => {
       username.value,
       accountCount.value,
     )
+    saveAccount(platform.value, username.value.trim())
   } catch (error) {
     importError.value = error instanceof Error ? error.message : 'Failed to import the games.'
   } finally {

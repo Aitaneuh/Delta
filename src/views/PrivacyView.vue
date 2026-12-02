@@ -36,7 +36,9 @@ const site = useSiteInfo()
       <h2>Cookies</h2>
       <p>
         This site doesn't set any cookies. There are no advertising or analytics cookies, so no
-        consent banner is needed.
+        consent banner is needed. The import page remembers the last Lichess and Chess.com username
+        you imported from in your browser's local storage, so you don't have to type it again; it is
+        never sent anywhere until you import, and clearing your browser data removes it.
       </p>
 
       <h2>Why your data is used (legal basis)</h2>
