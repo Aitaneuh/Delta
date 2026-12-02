@@ -1,8 +1,24 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { GAME_TYPE_COLORS, gameTypeLabel, monthLabel } from '@/services/stats'
+import {
+  GAME_TYPE_COLORS,
+  gameTypeLabel,
+  monthLabel,
+  sourceLabel,
+  type RatingPoint,
+} from '@/services/stats'
 
-const props = defineProps<{ history: { game_type: string; month: string; rating: number }[] }>()
+const props = defineProps<{ history: RatingPoint[] }>()
+
+// Each site gets its own line, since ratings from different sites aren't comparable. Lines keep
+// their time control's color; the second site is dashed and a third dotted.
+const SITE_DASHES = ['', '6 4', '2 3']
+const sites = computed(() => {
+  const order = ['lichess', 'chess.com', 'unknown']
+  return [...new Set(props.history.map((point) => point.source))].sort(
+    (a, b) => order.indexOf(a) - order.indexOf(b),
+  )
+})
 
 const HEIGHT = 180
 const PLOT_TOP = 8
@@ -42,25 +58,32 @@ const yAt = (rating: number) =>
   (1 - (rating - scale.value.low) / (scale.value.high - scale.value.low)) * (PLOT_BOTTOM - PLOT_TOP)
 
 const series = computed(() =>
-  Object.keys(GAME_TYPE_COLORS).flatMap((mode) => {
-    const points = props.history
-      .filter((point) => point.game_type === mode)
-      .map((point) => ({
-        ...point,
-        x: xAt(months.value.indexOf(point.month)),
-        y: yAt(point.rating),
-      }))
-    if (!points.length) return []
-    return [
-      {
-        mode,
-        color: GAME_TYPE_COLORS[mode]!,
-        points,
-        path: `M${points.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join('L')}`,
-        latest: points[points.length - 1]!.rating,
-      },
-    ]
-  }),
+  Object.keys(GAME_TYPE_COLORS).flatMap((mode) =>
+    sites.value.flatMap((source, siteIndex) => {
+      const points = props.history
+        .filter((point) => point.game_type === mode && point.source === source)
+        .map((point) => ({
+          ...point,
+          x: xAt(months.value.indexOf(point.month)),
+          y: yAt(point.rating),
+        }))
+      if (!points.length) return []
+      return [
+        {
+          key: `${mode}-${source}`,
+          label:
+            sites.value.length > 1
+              ? `${gameTypeLabel(mode)} · ${sourceLabel(source)}`
+              : gameTypeLabel(mode),
+          color: GAME_TYPE_COLORS[mode]!,
+          dash: SITE_DASHES[siteIndex] ?? '',
+          points,
+          path: `M${points.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join('L')}`,
+          latest: points[points.length - 1]!.rating,
+        },
+      ]
+    }),
+  ),
 )
 
 const xTicks = computed(() => {
@@ -83,7 +106,9 @@ const tooltip = computed(() => {
     month: monthLabel(month),
     values: series.value.flatMap((line) => {
       const point = line.points.find((item) => item.month === month)
-      return point ? [{ mode: line.mode, color: line.color, rating: point.rating }] : []
+      return point
+        ? [{ key: line.key, label: line.label, color: line.color, rating: point.rating }]
+        : []
     }),
     style: x > width.value / 2 ? { right: `${width.value - x + 8}px` } : { left: `${x + 8}px` },
   }
@@ -104,9 +129,19 @@ function handleMove(event: PointerEvent) {
 <template>
   <div>
     <ul class="flex flex-wrap gap-x-4 gap-y-1 mb-3 text-xs text-gray-300">
-      <li v-for="line in series" :key="line.mode" class="flex items-center gap-1.5">
-        <span class="h-0.5 w-4 rounded" :style="{ backgroundColor: line.color }"></span>
-        {{ gameTypeLabel(line.mode) }} <span class="text-gray-500">{{ line.latest }}</span>
+      <li v-for="line in series" :key="line.key" class="flex items-center gap-1.5">
+        <svg width="16" height="4" aria-hidden="true">
+          <line
+            x1="0"
+            x2="16"
+            y1="2"
+            y2="2"
+            :stroke="line.color"
+            stroke-width="2"
+            :stroke-dasharray="line.dash || undefined"
+          />
+        </svg>
+        {{ line.label }} <span class="text-gray-500">{{ line.latest }}</span>
       </li>
     </ul>
 
@@ -155,13 +190,14 @@ function handleMove(event: PointerEvent) {
           stroke="var(--color-gray-500)"
         />
 
-        <g v-for="line in series" :key="line.mode">
+        <g v-for="line in series" :key="line.key">
           <path
             :d="line.path"
             fill="none"
             :stroke="line.color"
             stroke-width="2"
             stroke-linejoin="round"
+            :stroke-dasharray="line.dash || undefined"
           />
           <circle
             v-for="point in line.points"
@@ -185,11 +221,11 @@ function handleMove(event: PointerEvent) {
         <span class="text-gray-400">{{ tooltip.month }}</span>
         <span
           v-for="value in tooltip.values"
-          :key="value.mode"
+          :key="value.key"
           class="flex items-center gap-1.5 text-gray-100"
         >
           <span class="h-2 w-2 rounded-full" :style="{ backgroundColor: value.color }"></span>
-          {{ gameTypeLabel(value.mode) }} <strong>{{ value.rating }}</strong>
+          {{ value.label }} <strong>{{ value.rating }}</strong>
         </span>
       </div>
     </div>
@@ -200,8 +236,14 @@ function handleMove(event: PointerEvent) {
         <caption>
           Average rating per month
         </caption>
-        <tr v-for="point in history" :key="`${point.game_type}-${point.month}`">
-          <th scope="row">{{ gameTypeLabel(point.game_type) }} {{ point.month }}</th>
+        <tr
+          v-for="point in history"
+          :key="`${point.game_type}-${point.source}-${point.month}`"
+        >
+          <th scope="row">
+            {{ gameTypeLabel(point.game_type) }} ({{ sourceLabel(point.source) }})
+            {{ point.month }}
+          </th>
           <td>{{ point.rating }}</td>
         </tr>
       </table>

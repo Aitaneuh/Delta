@@ -23,7 +23,7 @@ const SUMMED_MEASURES = MEASURES.map((name) => `sum(${name})::float8 AS ${name}`
 // columns is what lets Postgres use the indexes; the side condition then keeps the player's side.
 const PLAYED_GAMES = `
   WITH played AS (
-    SELECT g.game_type, g.winner, g.termination_type, g.moves_count, g.played_date,
+    SELECT g.game_type, g.source, g.winner, g.termination_type, g.moves_count, g.played_date,
       left(g.time_control, 32) AS time_control, left(g.eco_code, 32) AS eco_code,
       side.color, side.name, side.opponent,
       stats_rating(side.elo) AS rating,
@@ -93,22 +93,25 @@ const PLAYER_BREAKDOWNS = `${PLAYED_GAMES}
 // still count as games but their ratings are ignored
 const RATED = `p.rating IS NOT NULL AND p.game_type <> 'unknown'`
 
+// Ratings are per site as well: a Lichess and a Chess.com rating are on different scales, so
+// mixing them would make a player who uses both jump between their two ratings
 const PLAYER_RATINGS = `${PLAYED_GAMES}
-  SELECT p.game_type, max(p.name) AS name, count(*)::int AS games,
+  SELECT p.game_type, p.source, max(p.name) AS name, count(*)::int AS games,
     max(p.rating) FILTER (WHERE ${RATED}) AS peak,
     (array_agg(p.rating ORDER BY p.played_date DESC NULLS LAST)
       FILTER (WHERE ${RATED}))[1] AS latest,
     min(p.played_date) AS first_played,
     max(p.played_date) AS last_played
   FROM played p
-  GROUP BY p.game_type`
+  GROUP BY p.game_type, p.source`
 
 const PLAYER_RATING_HISTORY = `${PLAYED_GAMES}
-  SELECT p.game_type, to_char(p.played_date, 'YYYY-MM') AS month, round(avg(p.rating))::int AS rating
+  SELECT p.game_type, p.source, to_char(p.played_date, 'YYYY-MM') AS month,
+    round(avg(p.rating))::int AS rating
   FROM played p
   WHERE ${RATED} AND p.played_date IS NOT NULL
-  GROUP BY 1, 2
-  ORDER BY 2`
+  GROUP BY 1, 2, 3
+  ORDER BY 3`
 
 export function registerStats(app: FastifyInstance): void {
   app.get('/api/stats', async (request) => {

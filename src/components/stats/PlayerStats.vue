@@ -22,9 +22,11 @@ import {
   perPlayerGame,
   ratio,
   scoreOf,
+  sourceLabel,
   terminationLabel,
   timeControlLabel,
   type EloBand,
+  type PlayerRating,
   type PlayerStats,
   type StatsRow,
 } from '@/services/stats'
@@ -49,6 +51,13 @@ const ordered = (list: StatsRow[], keys: readonly string[], toLabel: (key: strin
 
 const totals = computed(() => rows('all')[0] ?? null)
 
+// A player with games from several sites has a rating on each: the site is then named
+const multiSite = computed(() => new Set(props.stats.ratings.map((r) => r.source)).size > 1)
+const ratingLabel = (rating: Pick<PlayerRating, 'game_type' | 'source'>) =>
+  multiSite.value
+    ? `${gameTypeLabel(rating.game_type)} · ${sourceLabel(rating.source)}`
+    : gameTypeLabel(rating.game_type)
+
 const tiles = computed(() => {
   const all = totals.value
   if (!all) return []
@@ -71,7 +80,7 @@ const tiles = computed(() => {
     {
       label: 'Peak rating',
       value: peak ? String(peak.peak) : '–',
-      detail: peak ? gameTypeLabel(peak.game_type) : undefined,
+      detail: peak ? ratingLabel(peak) : undefined,
     },
     { label: 'Average length', value: `${decimal(avgMoves(all), 0)} moves` },
     {
@@ -90,10 +99,11 @@ const tiles = computed(() => {
 })
 
 const ratingCards = computed(() =>
-  GAME_TYPES.flatMap((mode) => {
-    const rating = props.stats.ratings.find((item) => item.game_type === mode)
-    return rating && rating.latest !== null ? [rating] : []
-  }),
+  GAME_TYPES.flatMap((mode) =>
+    props.stats.ratings
+      .filter((item) => item.game_type === mode && item.latest !== null)
+      .sort((a, b) => b.games - a.games),
+  ),
 )
 
 const colors = computed(() =>
@@ -152,8 +162,8 @@ const span = computed(() => {
     <div v-if="ratingCards.length" class="grid grid-cols-2 lg:grid-cols-4 gap-3">
       <StatTile
         v-for="rating in ratingCards"
-        :key="rating.game_type"
-        :label="`${gameTypeLabel(rating.game_type)} rating`"
+        :key="`${rating.game_type}-${rating.source}`"
+        :label="`${ratingLabel(rating)} rating`"
         :value="String(rating.latest)"
         :detail="`Peak ${rating.peak} · ${count(rating.games)} games`"
       />
