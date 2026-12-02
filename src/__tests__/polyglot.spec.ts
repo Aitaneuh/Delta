@@ -36,8 +36,8 @@ describe('PolyglotBook', () => {
 
   it('writes castling as the king taking its rook', () => {
     const italian = position('r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4')
-    const moves = book('titans.bin').find(polyglotKey(italian))
-    expect(moves.map((m) => m.uci)).toEqual(['c2c3', 'b2b4', 'e1h1', 'd2d3', 'b1c3'])
+    const moves = book('gm2001.bin').find(polyglotKey(italian))
+    expect(moves.map((m) => m.uci)).toEqual(['c2c3', 'e1h1', 'b2b4', 'd2d3'])
   })
 
   it('returns nothing for a position the book does not know', () => {

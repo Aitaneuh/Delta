@@ -10,7 +10,10 @@ import ToolHeader from '@/components/tools/ToolHeader.vue'
 import { fenError, START_FEN } from '@/composables/useBoardLine'
 import { useAnalysisTree } from '@/composables/useAnalysisTree'
 import { useBoardKeys } from '@/composables/useBoardKeys'
+import { useLiveEngine } from '@/composables/useLiveEngine'
 import { useOpeningInfo } from '@/composables/useOpeningInfo'
+import { formatEval } from '@/services/gameAnalysis'
+import { readLine } from '@/services/lines'
 
 const route = useRoute()
 
@@ -34,6 +37,19 @@ const openingLabel = computed(() =>
       ? 'Starting position'
       : 'Unnamed position',
 )
+
+// What Stockfish would play, next to what grandmasters played
+const engineOn = ref(true)
+const { evals, thinking, error: engineError } = useLiveEngine(board.fen, engineOn)
+const evaluation = computed(() => (engineOn.value ? evals.value.get(board.fen.value) : undefined))
+const engineLine = computed(() => {
+  const shown = evaluation.value
+  if (!shown?.best) return null
+  return readLine(board.fen.value, shown.pv?.length ? shown.pv : [shown.best])
+})
+const engineMove = computed(() => engineLine.value?.moves[0] ?? null)
+
+const arrow = computed(() => evaluation.value?.best ?? null)
 
 useBoardKeys({
   prev: board.prev,
@@ -71,6 +87,7 @@ useBoardKeys({
               :last-move="board.lastMove.value"
               :check="board.check.value"
               :dests="board.dests.value"
+              :arrow="arrow"
               @move="board.playBoardMove"
             />
             <GameControls
@@ -85,24 +102,33 @@ useBoardKeys({
           </div>
 
           <OpeningGuideCard v-if="guide" :guide="guide" />
-          <section v-else class="bg-surface border border-gray-800 rounded-lg p-4 sm:p-6">
+
+          <section class="bg-surface border border-gray-800 rounded-lg p-4 sm:p-6">
             <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-2">
-              Opening books
+              The GM 2001 book
             </h2>
-            <p class="text-sm text-gray-400 leading-relaxed">
-              Every move in the two books our bots play from: <strong>GM 2001</strong> (the Argus
-              engine) and <strong>Titans</strong> (the Python bot). The percentages show how often
-              each book picks a move. Click a move or play it on the board to go deeper; playing
-              something else from an earlier position adds a variation, like on a game's page.
-            </p>
-            <p v-if="opening" class="mt-3 text-xs text-gray-500">
-              No guide for this opening yet. The guides cover the main openings and their
-              best-known lines.
+            <div class="space-y-2 text-sm text-gray-400 leading-relaxed">
+              <p>
+                GM 2001 is an opening book built from games played by grandmasters. For each
+                position it lists the moves they chose, and the percentages show how often they
+                chose each one: it is a record of what strong humans actually play.
+              </p>
+              <p>
+                That is why it doesn't always agree with Stockfish. An engine plays the single move
+                its search rates best. A grandmaster picks a move they know well, that leads to
+                positions they like and that is practical to play with a clock running, even when an
+                engine rates another move a little higher. Comparing the two shows the human way to
+                play an opening next to the engine's.
+              </p>
+            </div>
+            <p v-if="opening && !guide" class="mt-3 text-xs text-gray-500">
+              No guide for this opening yet. The guides cover the main openings and their best-known
+              lines.
             </p>
           </section>
         </div>
 
-        <!-- Right column: moves and the books, like a game's page -->
+        <!-- Right column: moves, Stockfish and the book, like a game's page -->
         <div class="min-w-0 flex flex-col gap-6">
           <div class="h-60 lg:h-[18rem]">
             <MoveList
@@ -118,11 +144,44 @@ useBoardKeys({
             />
           </div>
 
+          <section class="bg-surface rounded-lg border border-gray-800 p-4 sm:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 mb-3">
+              <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wide">Stockfish</h2>
+              <label class="flex items-center gap-2 text-sm text-gray-400 cursor-pointer">
+                <input v-model="engineOn" type="checkbox" class="accent-accent" />
+                Engine on
+              </label>
+            </div>
+            <p v-if="engineError" class="text-sm text-red-400">{{ engineError }}</p>
+            <p v-else-if="!engineOn" class="text-sm text-gray-500">The engine is off.</p>
+            <div v-else-if="evaluation && engineMove" class="flex items-start gap-4">
+              <button
+                type="button"
+                class="shrink-0 cursor-pointer rounded bg-gray-800 hover:bg-gray-700 px-3 py-1.5 font-mono text-lg font-semibold text-gray-100 transition"
+                :aria-label="`Play Stockfish's move ${engineMove.san}`"
+                data-testid="engine-move"
+                @click="board.playUci(engineMove.uci)"
+              >
+                {{ engineMove.san }}
+              </button>
+              <div class="min-w-0">
+                <p class="font-mono text-sm font-semibold text-gray-200">
+                  {{ formatEval(evaluation) }}
+                </p>
+                <p class="font-mono text-xs text-gray-500 leading-relaxed">
+                  {{ engineLine?.notation }}
+                </p>
+              </div>
+            </div>
+            <p v-else-if="thinking" class="text-sm text-gray-500">Thinking…</p>
+          </section>
+
           <BookMovesTable
             :moves="moves"
             :loading="loading"
             :error="error"
             :current="opening?.name ?? null"
+            :engine-san="engineOn ? (engineMove?.san ?? null) : null"
             @play="board.playUci"
           />
         </div>
