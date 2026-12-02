@@ -36,11 +36,11 @@ describe('Opening explorer', () => {
     const wrapper = mount(OpeningExplorerView, { global: { plugins: [createPinia(), router] } })
     await settle(wrapper)
 
-    expect(wrapper.get('[data-testid="opening-name"]').text()).toBe('Starting position')
+    expect(wrapper.get('[data-testid="tool-detail"]').text()).toBe('• Starting position')
     for (const san of ['e4', 'c5']) {
       await wrapper.get(`button[aria-label="Play ${san}"]`).trigger('click')
     }
-    expect(wrapper.get('[data-testid="opening-name"]').text()).toContain('Sicilian Defense')
+    expect(wrapper.get('[data-testid="tool-detail"]').text()).toContain('Sicilian Defense')
     expect(wrapper.text()).toContain('Key idea')
     expect(wrapper.text()).toContain('Black’s goals')
     expect(wrapper.find('button[aria-label="Play Nf3"]').exists()).toBe(true)
@@ -51,7 +51,7 @@ describe('Opening explorer', () => {
     await router.push({ path: '/tools/openings', query: { fen: ruy } })
     const wrapper = mount(OpeningExplorerView, { global: { plugins: [createPinia(), router] } })
     await settle(wrapper)
-    expect(wrapper.get('[data-testid="opening-name"]').text()).toContain('Ruy Lopez')
+    expect(wrapper.get('[data-testid="tool-detail"]').text()).toContain('Ruy Lopez')
   })
 })
 
