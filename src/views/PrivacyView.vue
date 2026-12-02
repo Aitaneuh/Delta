@@ -27,6 +27,13 @@ const site = useSiteInfo()
           and a link to the original game, if any. The site doesn't record who uploaded a game.
         </li>
         <li>
+          <strong>Playing on Lichess (optional):</strong> if you connect your Lichess account on the
+          "Play on Lichess" page, Lichess gives your browser an access token. It is kept in your
+          browser's local storage and sent only to Lichess, never to this site's server.
+          Disconnecting revokes it on Lichess and removes it from your browser. Your games are
+          imported here only if you choose to import them after playing.
+        </li>
+        <li>
           <strong>Technical data:</strong> your IP address is used briefly, in memory, to limit
           abuse. The application doesn't write it to its logs. The web server in front of the site
           may keep ordinary access logs for security for up to 14 days.
