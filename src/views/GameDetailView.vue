@@ -61,6 +61,15 @@ const barEval = computed(
 
 const sideToMove = computed(() => (gameStore.currentFen?.split(' ')[1] === 'b' ? 'black' : 'white'))
 
+// Which side sits at the bottom of the board; the clocks and the eval bar follow it
+const orientation = ref<'white' | 'black'>('white')
+const flipBoard = () => {
+  orientation.value = orientation.value === 'white' ? 'black' : 'white'
+}
+
+const topColor = computed(() => (orientation.value === 'white' ? 'black' : 'white'))
+const bottomColor = computed(() => orientation.value)
+
 const handleGoToMove = (index: number) => {
   gameStore.goToMove(index)
 }
@@ -70,12 +79,15 @@ const KEY_ACTIONS: Record<string, () => void> = {
   ArrowRight: gameStore.nextMove,
   ArrowUp: gameStore.goToStart,
   ArrowDown: gameStore.goToEnd,
+  f: flipBoard,
+  F: flipBoard,
 }
 
 function handleKeydown(event: KeyboardEvent) {
   const action = KEY_ACTIONS[event.key]
   if (!action || !gameStore.currentGame) return
-  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  if (event.altKey || event.ctrlKey || event.metaKey) return
+  if (event.shiftKey && event.key.startsWith('Arrow')) return
 
   const target = event.target as HTMLElement | null
   if (target?.closest('input, textarea, select, [contenteditable]')) return
@@ -143,25 +155,26 @@ onBeforeUnmount(() => {
                     : 'max-w-[max(20rem,calc(100dvh-16rem))]'
                 "
               >
-                <!-- Clocks, when the PGN records move times. The board always shows White at the bottom. -->
+                <!-- Clocks, when the PGN records move times. They follow the board's orientation. -->
                 <PlayerClock
                   v-if="gameStore.currentClocks"
                   class="mb-1.5"
-                  :name="gameStore.gameMetadata.black"
-                  color="black"
-                  :seconds="gameStore.currentClocks.black"
-                  :active="sideToMove === 'black'"
+                  :name="gameStore.gameMetadata[topColor]"
+                  :color="topColor"
+                  :seconds="gameStore.currentClocks[topColor]"
+                  :active="sideToMove === topColor"
                 />
                 <div class="flex items-stretch gap-1.5 sm:gap-2">
                   <EvalBar
                     v-if="barEval"
                     :white-percent="whiteWinPercent(barEval.cp)"
                     :label="formatEval(barEval)"
+                    :flipped="orientation === 'black'"
                   />
                   <div class="flex-1 min-w-0">
                     <ChessBoard
                       :fen="gameStore.currentFen || gameStore.currentGame.initial_fen"
-                      orientation="white"
+                      :orientation="orientation"
                       :last-move="gameStore.currentPosition?.lastMove"
                       :check="gameStore.currentPosition?.check"
                       :arrow="gameStore.currentEval?.best"
@@ -174,10 +187,10 @@ onBeforeUnmount(() => {
                 <PlayerClock
                   v-if="gameStore.currentClocks"
                   class="mt-1.5"
-                  :name="gameStore.gameMetadata.white"
-                  color="white"
-                  :seconds="gameStore.currentClocks.white"
-                  :active="sideToMove === 'white'"
+                  :name="gameStore.gameMetadata[bottomColor]"
+                  :color="bottomColor"
+                  :seconds="gameStore.currentClocks[bottomColor]"
+                  :active="sideToMove === bottomColor"
                 />
 
                 <GameControls
@@ -187,6 +200,7 @@ onBeforeUnmount(() => {
                   @prev-move="gameStore.prevMove"
                   @next-move="gameStore.nextMove"
                   @go-to-end="gameStore.goToEnd"
+                  @flip-board="flipBoard"
                 />
               </div>
 
