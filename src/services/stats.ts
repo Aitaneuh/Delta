@@ -55,11 +55,19 @@ export interface GlobalStats {
 
 export interface PlayerRating {
   game_type: string
+  source: string // Site the games were played on: ratings from different sites aren't comparable
   games: number
   peak: number | null
   latest: number | null
   first_played: string | null
   last_played: string | null
+}
+
+export interface RatingPoint {
+  game_type: string
+  source: string
+  month: string
+  rating: number
 }
 
 export interface PlayerStats {
@@ -68,7 +76,7 @@ export interface PlayerStats {
   bands: EloBand[]
   breakdowns: Breakdowns
   ratings: PlayerRating[]
-  rating_history: { game_type: string; month: string; rating: number }[]
+  rating_history: RatingPoint[]
 }
 
 export const GAME_TYPES = ['bullet', 'blitz', 'rapid', 'classical', 'unknown'] as const
