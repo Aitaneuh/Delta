@@ -3,10 +3,14 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import ChessBoard from '@/components/game-detail/ChessBoard.vue'
 import GameControls from '@/components/game-detail/GameControls.vue'
+import GameResultCard from '@/components/game-detail/GameResultCard.vue'
+import SoundToggle from '@/components/game-detail/SoundToggle.vue'
 import MoveList from '@/components/game-detail/MoveList.vue'
 import ToolHeader from '@/components/tools/ToolHeader.vue'
 import { START_FEN, useBoardLine } from '@/composables/useBoardLine'
 import { useBoardKeys } from '@/composables/useBoardKeys'
+import { useGameSounds, type GameEnding } from '@/composables/useGameSounds'
+import { playSound } from '@/services/sounds'
 import {
   ARGUS_LEVELS,
   ArgusEngine,
@@ -32,6 +36,10 @@ const engineError = ref<string | null>(null)
 const lastFromBook = ref(false)
 
 const line = useBoardLine()
+// How the game ended, fixed when it ends (stepping through the moves afterwards keeps it)
+const ending = ref<GameEnding | null>(null)
+const showResult = ref(false)
+useGameSounds(line.moves, ending)
 let engine: ArgusEngine | null = null
 let game = 0 // Ignores Argus's answer from a game that was left
 
@@ -68,6 +76,21 @@ const result = computed(() => {
 watch(result, (ended) => {
   if (!ended || phase.value !== 'playing') return
   phase.value = 'over'
+  const final = line.outcome.value
+  const winner = resigned.value
+    ? playerColor.value === 'white'
+      ? 'black'
+      : 'white'
+    : (final?.winner ?? null)
+  const side = winner === null ? 'draw' : winner === playerColor.value ? 'win' : 'loss'
+  ending.value = {
+    winner,
+    outcome: side,
+    title: side === 'win' ? 'You win' : side === 'loss' ? `${level.value.name} wins` : 'Draw',
+    detail: resigned.value ? 'You resigned.' : `By ${final?.reason ?? 'agreement'}.`,
+    score: ended.score,
+  }
+  showResult.value = true
   // Counted in Argus's public statistics, without anything that identifies the player
   const outcome = line.outcome.value
   void reportArgusResult({
@@ -126,7 +149,10 @@ function start() {
   thinking.value = false
   engineError.value = null
   lastFromBook.value = false
+  ending.value = null
+  showResult.value = false
   phase.value = 'playing'
+  playSound('start')
   void argusMove()
 }
 
@@ -138,6 +164,8 @@ function playMove(orig: string, dest: string) {
 function newGame() {
   game++
   thinking.value = false
+  ending.value = null
+  showResult.value = false
   phase.value = 'setup'
 }
 
@@ -327,14 +355,43 @@ onBeforeUnmount(() => {
       <div v-else class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_24rem] gap-6 items-start">
         <div class="min-w-0 flex flex-col gap-2">
           <div class="min-w-0 w-full mx-auto max-w-[max(20rem,calc(100dvh-16rem))]">
-            <ChessBoard
-              :fen="line.fen.value"
-              :orientation="orientation"
-              :last-move="line.lastMove.value"
-              :check="line.check.value"
-              :dests="dests"
-              @move="playMove"
-            />
+            <div class="relative">
+              <ChessBoard
+                :fen="line.fen.value"
+                :orientation="orientation"
+                :last-move="line.lastMove.value"
+                :check="line.check.value"
+                :dests="dests"
+                :ending="line.isAtEnd.value ? ending : null"
+                @move="playMove"
+              />
+              <GameResultCard
+                v-if="ending && showResult"
+                :ending="ending"
+                @close="showResult = false"
+              >
+                <router-link
+                  :to="analysisLink"
+                  class="bg-accent hover:bg-accent-dark text-white text-sm font-semibold px-4 py-2 rounded transition"
+                >
+                  Analyze the game
+                </router-link>
+                <button
+                  type="button"
+                  class="cursor-pointer bg-gray-800 hover:bg-gray-700 text-gray-200 text-sm px-4 py-2 rounded transition"
+                  @click="start"
+                >
+                  Play again
+                </button>
+                <button
+                  type="button"
+                  class="cursor-pointer text-sm text-gray-400 hover:text-gray-200 py-1 transition"
+                  @click="newGame"
+                >
+                  Change the settings
+                </button>
+              </GameResultCard>
+            </div>
             <GameControls
               :is-at-start="line.isAtStart.value"
               :is-at-end="line.isAtEnd.value"
@@ -347,9 +404,12 @@ onBeforeUnmount(() => {
           </div>
 
           <section class="bg-surface rounded-lg border border-gray-800 p-4 sm:p-6">
-            <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-3">
-              {{ phase === 'over' ? 'Game over' : 'Game' }}
-            </h2>
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wide">
+                {{ phase === 'over' ? 'Game over' : 'Game' }}
+              </h2>
+              <SoundToggle />
+            </div>
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
                 <p class="text-gray-200" data-testid="play-status" role="status">
