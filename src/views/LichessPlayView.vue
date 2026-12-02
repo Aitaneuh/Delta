@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import ToolHeader from '@/components/tools/ToolHeader.vue'
 import LichessGame from '@/components/tools/LichessGame.vue'
 import {
   CHALLENGE_CLOCKS,
@@ -174,194 +175,225 @@ const MODES: { value: Mode; label: string }[] = [
 </script>
 
 <template>
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-6">
-    <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-      <h1 class="text-2xl sm:text-3xl font-light text-gray-100 tracking-wide">Play on Lichess</h1>
-      <router-link to="/tools" class="text-sm text-gray-500 hover:text-gray-300">
-        ← All tools
-      </router-link>
-    </div>
-
-    <p v-if="error" class="mb-4 text-sm text-red-400" role="alert">{{ error }}</p>
-
-    <!-- Not connected -->
-    <div v-if="!account" class="max-w-2xl">
-      <p class="text-sm text-gray-400 leading-relaxed">
-        Connect your Lichess account to play real Lichess games here, then import the finished game
-        and analyze it on Delta in one click.
-      </p>
-      <ul class="mt-4 space-y-1.5 text-sm text-gray-400">
-        <li>
-          – Lichess asks you to approve the connection on its own site. Delta never sees your
-          password.
-        </li>
-        <li>
-          – The access it gets lets this page play games and send challenges. It is kept in this
-          browser only, never on Delta's server, and you can disconnect at any time.
-        </li>
-      </ul>
-      <button
-        type="button"
-        :disabled="connecting"
-        class="mt-6 cursor-pointer bg-accent hover:bg-accent-dark text-white font-bold py-2 px-6 rounded transition disabled:opacity-60"
-        @click="connect"
-      >
-        {{ connecting ? 'Opening Lichess…' : 'Connect with Lichess' }}
-      </button>
-    </div>
-
-    <!-- A game -->
-    <LichessGame
-      v-else-if="gameId"
-      :key="gameId"
-      :game-id="gameId"
-      :account-id="account.id"
-      :username="account.username"
-      @leave="gameId = null"
-    />
-
-    <!-- Waiting for a game to start -->
-    <div v-else-if="waiting" class="max-w-xl bg-surface border border-gray-800 rounded-lg p-5">
-      <p class="text-gray-200" role="status">{{ waiting }}</p>
-      <button
-        type="button"
-        class="mt-4 cursor-pointer bg-gray-800 hover:bg-gray-700 text-gray-200 text-sm px-3 py-2 rounded transition"
-        @click="cancel"
-      >
-        Cancel
-      </button>
-    </div>
-
-    <!-- Setting up a game -->
-    <div v-else class="max-w-3xl">
-      <p class="text-sm text-gray-400">
-        Connected as <strong class="text-gray-200">{{ account.username }}</strong
-        >.
+  <div class="bg-ink">
+    <ToolHeader
+      title="Play on Lichess"
+      :details="[account ? `Connected as ${account.username}` : null]"
+    >
+      <template v-if="account && !gameId" #actions>
         <button
           type="button"
-          class="ml-2 text-accent hover:underline cursor-pointer"
+          class="shrink-0 cursor-pointer text-sm text-gray-400 hover:text-gray-200"
           @click="disconnect"
         >
           Disconnect
         </button>
-      </p>
+      </template>
+    </ToolHeader>
 
-      <div class="mt-6 inline-flex rounded border border-gray-700 overflow-hidden" role="tablist">
-        <button
-          v-for="option in MODES"
-          :key="option.value"
-          type="button"
-          role="tab"
-          :aria-selected="mode === option.value"
-          class="px-4 py-1.5 text-sm cursor-pointer transition"
-          :class="
-            mode === option.value
-              ? 'bg-accent text-white font-semibold'
-              : 'bg-surface text-gray-400 hover:text-gray-200'
-          "
-          @click="mode = option.value"
-        >
-          {{ option.label }}
-        </button>
-      </div>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-6">
+      <p v-if="error" class="mb-4 text-sm text-red-400" role="alert">{{ error }}</p>
 
-      <div class="mt-6 space-y-6">
-        <div v-if="mode === 'ai'">
-          <h2 class="text-xs uppercase tracking-wider text-gray-500 mb-2">AI level</h2>
-          <div class="flex flex-wrap gap-1.5">
-            <button
-              v-for="level in 8"
-              :key="level"
-              type="button"
-              class="w-10 py-1.5 rounded text-sm cursor-pointer transition"
-              :class="
-                aiLevel === level
-                  ? 'bg-accent text-white font-semibold'
-                  : 'bg-surface border border-gray-700 text-gray-400 hover:text-gray-200'
-              "
-              @click="aiLevel = level"
-            >
-              {{ level }}
-            </button>
-          </div>
-        </div>
+      <!-- A game -->
+      <LichessGame
+        v-if="account && gameId"
+        :key="gameId"
+        :game-id="gameId"
+        :account-id="account.id"
+        :username="account.username"
+        @leave="gameId = null"
+      />
 
-        <div v-if="mode === 'friend'">
-          <label for="friend" class="block text-xs uppercase tracking-wider text-gray-500 mb-2">
-            Lichess username
-          </label>
-          <input
-            id="friend"
-            v-model="friend"
-            type="text"
-            spellcheck="false"
-            autocomplete="off"
-            maxlength="30"
-            class="w-64 max-w-full bg-surface border border-gray-700 rounded p-2 text-sm outline-none focus:border-accent"
-          />
-        </div>
-
-        <div>
-          <h2 class="text-xs uppercase tracking-wider text-gray-500 mb-2">Time control</h2>
-          <div class="flex flex-wrap gap-1.5">
-            <button
-              v-for="clock in mode === 'seek' ? SEEK_CLOCKS : CHALLENGE_CLOCKS"
-              :key="clockLabel(clock)"
-              type="button"
-              class="px-3 py-1.5 rounded text-sm font-mono cursor-pointer transition"
-              :class="
-                clockLabel(mode === 'seek' ? seekClock : challengeClock) === clockLabel(clock)
-                  ? 'bg-accent text-white font-semibold'
-                  : 'bg-surface border border-gray-700 text-gray-400 hover:text-gray-200'
-              "
-              @click="mode === 'seek' ? (seekClock = clock) : (challengeClock = clock)"
-            >
-              {{ clockLabel(clock) }}
-            </button>
-          </div>
-          <p v-if="mode === 'seek'" class="mt-1 text-xs text-gray-500">
-            Lichess only lets apps look for opponents in rapid and classical. Blitz works against
-            the AI or a player you challenge.
+      <div v-else class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_24rem] gap-6 items-start">
+        <!-- Not connected: what connecting does -->
+        <section v-if="!account" class="bg-surface rounded-lg border border-gray-800 p-4 sm:p-6">
+          <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-3">
+            How it works
+          </h2>
+          <p class="text-sm text-gray-300 leading-relaxed">
+            Connect your Lichess account to play real Lichess games here, then import the finished
+            game and analyze it on Delta in one click.
           </p>
-        </div>
-
-        <div class="flex flex-wrap gap-6">
-          <div v-if="mode !== 'seek'">
-            <h2 class="text-xs uppercase tracking-wider text-gray-500 mb-2">Your color</h2>
-            <div class="inline-flex rounded border border-gray-700 overflow-hidden">
-              <button
-                v-for="option in ['white', 'random', 'black'] as const"
-                :key="option"
-                type="button"
-                class="px-4 py-1.5 text-sm capitalize cursor-pointer transition"
-                :class="
-                  color === option
-                    ? 'bg-accent text-white font-semibold'
-                    : 'bg-surface text-gray-400 hover:text-gray-200'
-                "
-                @click="color = option"
+          <ul class="mt-4 space-y-2 text-sm text-gray-400 leading-relaxed">
+            <li class="flex gap-2">
+              <span class="text-gray-600" aria-hidden="true">–</span>
+              <span
+                >Lichess asks you to approve the connection on its own site. Delta never sees your
+                password.</span
               >
-                {{ option }}
-              </button>
+            </li>
+            <li class="flex gap-2">
+              <span class="text-gray-600" aria-hidden="true">–</span>
+              <span
+                >The access it gets lets this page play games and send challenges. It is kept in
+                this browser only, never on Delta's server, and you can disconnect at any
+                time.</span
+              >
+            </li>
+            <li class="flex gap-2">
+              <span class="text-gray-600" aria-hidden="true">–</span>
+              <span
+                >Lichess forbids engine help during a game, so Delta shows no engine or opening book
+                while you play.</span
+              >
+            </li>
+          </ul>
+        </section>
+
+        <!-- Connected: the kind of game -->
+        <section v-else class="bg-surface rounded-lg border border-gray-800 p-4 sm:p-6">
+          <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-4">Opponent</h2>
+          <div class="flex rounded border border-gray-700 overflow-hidden" role="tablist">
+            <button
+              v-for="option in MODES"
+              :key="option.value"
+              type="button"
+              role="tab"
+              :aria-selected="mode === option.value"
+              class="flex-1 px-4 py-2 text-sm cursor-pointer transition"
+              :class="
+                mode === option.value
+                  ? 'bg-accent text-white font-semibold'
+                  : 'bg-ink text-gray-400 hover:text-gray-200'
+              "
+              @click="mode = option.value"
+            >
+              {{ option.label }}
+            </button>
+          </div>
+
+          <div class="mt-6 space-y-6">
+            <div v-if="mode === 'ai'">
+              <h3 class="text-sm text-gray-500 mb-2">AI level</h3>
+              <div class="grid grid-cols-8 gap-2">
+                <button
+                  v-for="level in 8"
+                  :key="level"
+                  type="button"
+                  class="py-2 rounded text-sm cursor-pointer transition"
+                  :class="
+                    aiLevel === level
+                      ? 'bg-accent text-white font-semibold'
+                      : 'bg-ink border border-gray-700 text-gray-400 hover:text-gray-200'
+                  "
+                  @click="aiLevel = level"
+                >
+                  {{ level }}
+                </button>
+              </div>
+            </div>
+
+            <div v-if="mode === 'friend'">
+              <label for="friend" class="block text-sm text-gray-500 mb-2">Lichess username</label>
+              <input
+                id="friend"
+                v-model="friend"
+                type="text"
+                spellcheck="false"
+                autocomplete="off"
+                maxlength="30"
+                class="w-full max-w-sm bg-ink border border-gray-700 rounded p-2 text-sm outline-none focus:border-accent"
+              />
+            </div>
+
+            <div>
+              <h3 class="text-sm text-gray-500 mb-2">Time control</h3>
+              <div class="flex flex-wrap gap-2">
+                <button
+                  v-for="clock in mode === 'seek' ? SEEK_CLOCKS : CHALLENGE_CLOCKS"
+                  :key="clockLabel(clock)"
+                  type="button"
+                  class="min-w-[4.5rem] px-3 py-2 rounded text-sm font-mono cursor-pointer transition"
+                  :class="
+                    clockLabel(mode === 'seek' ? seekClock : challengeClock) === clockLabel(clock)
+                      ? 'bg-accent text-white font-semibold'
+                      : 'bg-ink border border-gray-700 text-gray-400 hover:text-gray-200'
+                  "
+                  @click="mode === 'seek' ? (seekClock = clock) : (challengeClock = clock)"
+                >
+                  {{ clockLabel(clock) }}
+                </button>
+              </div>
+              <p v-if="mode === 'seek'" class="mt-2 text-xs text-gray-500">
+                Lichess only lets apps look for opponents in rapid and classical. Blitz works
+                against the AI or a player you challenge.
+              </p>
             </div>
           </div>
-          <label
-            v-if="mode !== 'ai'"
-            class="flex items-center gap-2 self-end text-sm text-gray-300 cursor-pointer"
-          >
-            <input v-model="rated" type="checkbox" class="accent-accent" />
-            Rated
-          </label>
-        </div>
-      </div>
+        </section>
 
-      <button
-        type="button"
-        class="mt-8 cursor-pointer bg-accent hover:bg-accent-dark text-white font-bold py-2 px-8 rounded transition shadow-lg"
-        @click="play"
-      >
-        Play
-      </button>
+        <!-- Right: connect, start the game, or wait for it -->
+        <section class="bg-surface rounded-lg border border-gray-800 p-4 sm:p-6 lg:sticky lg:top-6">
+          <template v-if="!account">
+            <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-4">
+              Lichess account
+            </h2>
+            <button
+              type="button"
+              :disabled="connecting"
+              class="w-full cursor-pointer bg-accent hover:bg-accent-dark text-white font-bold py-2.5 rounded transition disabled:opacity-60"
+              @click="connect"
+            >
+              {{ connecting ? 'Opening Lichess…' : 'Connect with Lichess' }}
+            </button>
+          </template>
+
+          <template v-else-if="waiting">
+            <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-4">
+              Starting
+            </h2>
+            <p class="text-gray-200" role="status">{{ waiting }}</p>
+            <button
+              type="button"
+              class="mt-4 w-full cursor-pointer bg-gray-800 hover:bg-gray-700 text-gray-200 text-sm py-2 rounded transition"
+              @click="cancel"
+            >
+              Cancel
+            </button>
+          </template>
+
+          <template v-else>
+            <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-4">
+              New game
+            </h2>
+            <div class="space-y-5 text-sm">
+              <div v-if="mode !== 'seek'">
+                <h3 class="text-gray-500 mb-2">Your color</h3>
+                <div class="flex rounded border border-gray-700 overflow-hidden">
+                  <button
+                    v-for="option in ['white', 'random', 'black'] as const"
+                    :key="option"
+                    type="button"
+                    class="flex-1 px-4 py-2 capitalize cursor-pointer transition"
+                    :class="
+                      color === option
+                        ? 'bg-accent text-white font-semibold'
+                        : 'bg-ink text-gray-400 hover:text-gray-200'
+                    "
+                    @click="color = option"
+                  >
+                    {{ option }}
+                  </button>
+                </div>
+              </div>
+              <label
+                v-if="mode !== 'ai'"
+                class="flex items-center gap-2 text-gray-300 cursor-pointer"
+              >
+                <input v-model="rated" type="checkbox" class="accent-accent" />
+                Rated
+              </label>
+              <button
+                type="button"
+                class="w-full cursor-pointer bg-accent hover:bg-accent-dark text-white font-bold py-2.5 rounded transition"
+                @click="play"
+              >
+                Play
+              </button>
+            </div>
+          </template>
+        </section>
+      </div>
     </div>
   </div>
 </template>
