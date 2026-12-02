@@ -11,8 +11,8 @@ const SECTIONS = [
 </script>
 
 <template>
-  <section class="bg-surface border border-gray-800 rounded-lg p-4 sm:p-5">
-    <h2 class="text-xs uppercase tracking-wider text-gray-500">Key idea</h2>
+  <section class="bg-surface border border-gray-800 rounded-lg p-4 sm:p-6">
+    <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wide">Key idea</h2>
     <p class="mt-2 font-serif text-lg leading-relaxed text-gray-200">{{ guide.idea }}</p>
 
     <div class="mt-4 grid gap-4 sm:grid-cols-3">

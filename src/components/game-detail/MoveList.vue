@@ -13,6 +13,9 @@ interface Props {
   variations?: Variation[]
   activeVariation?: { id: number; ply: number } | null
   variationGrades?: Map<number, (MoveGrade | null)[]>
+  // Where the moves start, when it isn't move 1 with White to move (e.g. a position from a FEN)
+  startFen?: string | null
+  emptyText?: string
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -21,7 +24,14 @@ const props = withDefaults(defineProps<Props>(), {
   variations: () => [],
   activeVariation: null,
   variationGrades: () => new Map(),
+  startFen: null,
+  emptyText: 'No moves recorded',
 })
+
+// A start with Black to move leaves White's half of the first row empty
+const blackFirst = computed(() => props.startFen?.split(' ')[1] === 'b')
+const firstMoveNumber = computed(() => Number(props.startFen?.split(' ')[5]) || 1)
+const offset = computed(() => (blackFirst.value ? 1 : 0))
 
 const emit = defineEmits<{
   goToMove: [index: number]
@@ -33,7 +43,7 @@ const emit = defineEmits<{
 function variationsForRow(row: number): Variation[] {
   const lastRow = movePairs.value.length - 1
   return props.variations.filter(
-    (variation) => Math.min(Math.floor(variation.startIndex / 2), lastRow) === row,
+    (variation) => Math.min(Math.floor((variation.startIndex + offset.value) / 2), lastRow) === row,
   )
 }
 
@@ -51,10 +61,10 @@ function gradeColor(grade: MoveGrade | null | undefined): string {
 const movePairs = computed(() => {
   const pairs: Array<{ moveNumber: number; white: string | null; black: string | null; whiteIndex: number; blackIndex: number | null }> = []
 
-  for (let i = 0; i < props.moves.length; i += 2) {
+  for (let i = -offset.value; i < props.moves.length; i += 2) {
     pairs.push({
-      moveNumber: Math.floor(i / 2) + 1,
-      white: props.moves[i] || null,
+      moveNumber: firstMoveNumber.value + (i + offset.value) / 2,
+      white: i >= 0 ? props.moves[i] || null : null,
       black: props.moves[i + 1] || null,
       whiteIndex: i + 1, // Index after this move (0-indexed becomes 1-indexed)
       blackIndex: i + 1 < props.moves.length ? i + 2 : null,
@@ -138,6 +148,7 @@ watch(
             <span v-if="spentLabel(pair.whiteIndex)" class="ml-auto pl-1 text-[10px] tabular-nums"
               :class="isActiveMoveIndex(pair.whiteIndex) ? 'text-white/80' : 'text-gray-500'">{{ spentLabel(pair.whiteIndex) }}</span>
           </button>
+          <span v-else class="px-2 py-1 font-mono text-xs text-gray-600">…</span>
 
           <!-- Black move -->
           <button v-if="pair.black" class="flex items-baseline min-w-0 text-left px-2 py-1 rounded font-mono text-xs transition cursor-pointer" :class="isActiveMoveIndex(pair.blackIndex!)
@@ -178,7 +189,7 @@ watch(
       </template>
 
       <div v-if="moves.length === 0" class="text-center text-gray-600 py-8 text-sm">
-        No moves recorded
+        {{ emptyText }}
       </div>
     </div>
   </div>
