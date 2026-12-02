@@ -38,7 +38,9 @@ const site = useSiteInfo()
         This site doesn't set any cookies. There are no advertising or analytics cookies, so no
         consent banner is needed. The import page remembers the last Lichess and Chess.com username
         you imported from in your browser's local storage, so you don't have to type it again; it is
-        never sent anywhere until you import, and clearing your browser data removes it.
+        never sent anywhere until you import, and clearing your browser data removes it. If you
+        ask it to, it also remembers there that you accepted the Terms of Service, so you don't
+        have to tick the box each time; "Forget" on the import page removes that.
       </p>
 
       <h2>Why your data is used (legal basis)</h2>

@@ -87,3 +87,50 @@ describe('Import page username', () => {
     expect(localStorage.getItem('delta:import-accounts')).toBeNull()
   })
 })
+
+describe('Import page Terms of Service', () => {
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', memoryStorage())
+  })
+
+  const termsBox = (wrapper: ReturnType<typeof mountImport>) =>
+    wrapper.get<HTMLInputElement>('input[type="checkbox"]')
+  const button = (wrapper: ReturnType<typeof mountImport>, label: string) =>
+    wrapper.findAll('button').find((b) => b.text() === label)
+
+  it('offers to remember the agreement and skips the box next time', async () => {
+    const first = mountImport()
+    expect(button(first, 'Remember')).toBeUndefined()
+    await termsBox(first).setValue(true)
+    await button(first, 'Remember')!.trigger('click')
+    first.unmount()
+
+    const second = mountImport()
+    expect(second.find('[data-testid="terms-remembered"]').exists()).toBe(true)
+    expect(button(second, 'Import games')!.attributes('disabled')).toBeUndefined()
+
+    // Forgetting brings the box back, unticked
+    await button(second, 'Forget')!.trigger('click')
+    expect(termsBox(second).element.checked).toBe(false)
+    expect(button(second, 'Import games')!.attributes('disabled')).toBeDefined()
+    expect(localStorage.getItem('delta:import-terms')).toBeNull()
+  })
+
+  it('asks again next time when the visitor accepts only this time', async () => {
+    const first = mountImport()
+    await termsBox(first).setValue(true)
+    await button(first, 'Just this time')!.trigger('click')
+    expect(button(first, 'Remember')).toBeUndefined()
+    expect(button(first, 'Import games')!.attributes('disabled')).toBeUndefined()
+    first.unmount()
+
+    const second = mountImport()
+    expect(termsBox(second).element.checked).toBe(false)
+  })
+
+  it('asks again when the Terms have changed since', async () => {
+    localStorage.setItem('delta:import-terms', JSON.stringify({ version: 0 }))
+    const wrapper = mountImport()
+    expect(termsBox(wrapper).element.checked).toBe(false)
+  })
+})
