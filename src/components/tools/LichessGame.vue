@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import ChessBoard from '@/components/game-detail/ChessBoard.vue'
 import GameControls from '@/components/game-detail/GameControls.vue'
+import GameResultCard from '@/components/game-detail/GameResultCard.vue'
+import SoundToggle from '@/components/game-detail/SoundToggle.vue'
 import PlayerClock from '@/components/game-detail/PlayerClock.vue'
 import MoveList from '@/components/game-detail/MoveList.vue'
 import { useBoardKeys } from '@/composables/useBoardKeys'
+import { useGameSounds, type GameEnding } from '@/composables/useGameSounds'
+import { playSound } from '@/services/sounds'
 import { useLichessGame } from '@/composables/useLichessGame'
 import { useGameStore } from '@/stores/gameStore'
 import {
@@ -26,6 +30,51 @@ const store = useGameStore()
 const game = useLichessGame(props.gameId, props.accountId)
 const { line } = game
 const moveSans = computed(() => line.moves.value.map((move) => move.san))
+
+// ---- End of the game: a result card over the board, the kings colored, sounds ----
+const NO_RESULT = new Set(['aborted', 'noStart'])
+
+const ending = computed<GameEnding | null>(() => {
+  const state = game.state.value
+  if (!state || !game.isOver.value) return null
+  const detail = describeEnd(state)
+  if (NO_RESULT.has(state.status)) {
+    return { winner: null, outcome: null, title: 'No result', detail }
+  }
+  const winner = state.winner ?? null
+  const me = game.myColor.value
+  const outcome = !me ? null : winner === null ? 'draw' : winner === me ? 'win' : 'loss'
+  return {
+    winner,
+    outcome,
+    title:
+      outcome === 'win'
+        ? 'You win'
+        : outcome === 'loss'
+          ? 'You lose'
+          : winner
+            ? 'Game over'
+            : 'Draw',
+    detail,
+    score: winner === 'white' ? '1-0' : winner === 'black' ? '0-1' : '½-½',
+  }
+})
+// Kings are only colored for a real result, on the final position
+const boardEnding = computed(() =>
+  ending.value && ending.value.title !== 'No result' && line.isAtEnd.value ? ending.value : null,
+)
+
+// Only a game seen being played here gets sounds and the card, not one opened after it ended
+const live = ref(false)
+watch(game.state, (state) => {
+  if (!state || live.value || game.isOver.value) return
+  live.value = true
+  if (line.moves.value.length <= 1) playSound('start')
+})
+const liveEnding = computed(() => (live.value ? ending.value : null))
+const showResult = ref(false)
+watch(liveEnding, (now) => (showResult.value = !!now))
+useGameSounds(line.moves, liveEnding)
 
 const flipped = ref(false)
 const bottom = computed(() => {
@@ -120,14 +169,37 @@ useBoardKeys({
           :seconds="game.clocks.value?.[top] ?? null"
           :active="!game.isOver.value && line.turn.value === top"
         />
-        <ChessBoard
-          :fen="line.fen.value"
-          :orientation="bottom"
-          :last-move="line.lastMove.value"
-          :check="line.check.value"
-          :dests="game.dests.value"
-          @move="game.play"
-        />
+        <div class="relative">
+          <ChessBoard
+            :fen="line.fen.value"
+            :orientation="bottom"
+            :last-move="line.lastMove.value"
+            :check="line.check.value"
+            :dests="game.dests.value"
+            :ending="boardEnding"
+            @move="game.play"
+          />
+          <GameResultCard
+            v-if="liveEnding && showResult"
+            :ending="liveEnding"
+            @close="showResult = false"
+          >
+            <button
+              type="button"
+              class="cursor-pointer bg-accent hover:bg-accent-dark text-white text-sm font-semibold px-4 py-2 rounded transition"
+              @click="showResult = false"
+            >
+              See the board
+            </button>
+            <button
+              type="button"
+              class="cursor-pointer bg-gray-800 hover:bg-gray-700 text-gray-200 text-sm px-4 py-2 rounded transition"
+              @click="emit('leave')"
+            >
+              Play another game
+            </button>
+          </GameResultCard>
+        </div>
         <PlayerClock
           class="mt-1.5"
           :name="playerName(game.full.value?.[bottom])"
@@ -147,9 +219,12 @@ useBoardKeys({
       </div>
 
       <section class="bg-surface rounded-lg border border-gray-800 p-4 sm:p-6">
-        <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-3">
-          {{ game.isOver.value ? 'Game over' : 'Game' }}
-        </h2>
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wide">
+            {{ game.isOver.value ? 'Game over' : 'Game' }}
+          </h2>
+          <SoundToggle />
+        </div>
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
             <p class="text-gray-200" role="status" data-testid="lichess-status">{{ status }}</p>

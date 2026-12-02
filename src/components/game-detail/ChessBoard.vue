@@ -18,6 +18,8 @@ interface Props {
   arrow?: string | null // UCI move to draw, e.g. "e2e4"
   // Legal moves for the side to move. When empty, pieces can't be moved.
   dests?: Map<string, string[]>
+  // When the game is over: colors the kings' squares (winner green, loser red, grey for a draw)
+  ending?: { winner: Color | null } | null
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -27,6 +29,7 @@ const props = withDefaults(defineProps<Props>(), {
   check: false,
   arrow: null,
   dests: () => new Map(),
+  ending: null,
 })
 
 const emit = defineEmits<{
@@ -36,11 +39,50 @@ const emit = defineEmits<{
 const boardContainer = ref<HTMLDivElement | null>(null)
 let boardApi: Api | null = null
 
+const FILES = 'abcdefgh'
+
+/** The squares of both kings in a FEN, e.g. { white: 'g1', black: 'e8' }. */
+function kingSquares(fen: string): Partial<Record<Color, Key>> {
+  const squares: Partial<Record<Color, Key>> = {}
+  fen
+    .split(' ')[0]!
+    .split('/')
+    .forEach((row, rank) => {
+      let file = 0
+      for (const char of row) {
+        if (/\d/.test(char)) file += Number(char)
+        else {
+          if (char === 'K') squares.white = `${FILES[file]}${8 - rank}` as Key
+          if (char === 'k') squares.black = `${FILES[file]}${8 - rank}` as Key
+          file++
+        }
+      }
+    })
+  return squares
+}
+
+function endingHighlights(): Map<Key, string> {
+  const highlights = new Map<Key, string>()
+  if (!props.ending) return highlights
+  const kings = kingSquares(props.fen)
+  const { winner } = props.ending
+  for (const color of ['white', 'black'] as const) {
+    const square = kings[color]
+    if (!square) continue
+    highlights.set(
+      square,
+      winner === null ? 'king-draw' : winner === color ? 'king-win' : 'king-loss',
+    )
+  }
+  return highlights
+}
+
 function positionConfig(): Config {
   const turnColor: Color = props.fen.split(' ')[1] === 'b' ? 'black' : 'white'
   return {
     fen: props.fen,
     turnColor,
+    highlight: { custom: endingHighlights() },
     lastMove: (props.lastMove as Key[] | null) ?? undefined,
     check: props.check,
     movable: {
@@ -99,6 +141,7 @@ onMounted(() => {
       highlight: {
         lastMove: true,
         check: true,
+        custom: endingHighlights(),
       },
       animation: {
         enabled: true,
@@ -111,7 +154,7 @@ onMounted(() => {
 
 watch(() => props.arrow, showArrow)
 
-watch(() => [props.fen, props.dests], syncBoard)
+watch(() => [props.fen, props.dests, props.ending], syncBoard)
 
 onBeforeUnmount(() => {
   boardApi?.destroy()

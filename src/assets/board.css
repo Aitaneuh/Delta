@@ -39,6 +39,34 @@ cg-board square.check {
   );
 }
 
+/* The kings when the game is over: the winner in green, the loser in red, grey for a draw */
+cg-board square.king-win {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(34, 197, 94, 0.95) 0%,
+    rgba(22, 163, 74, 0.55) 55%,
+    rgba(22, 163, 74, 0.25) 100%
+  );
+}
+
+cg-board square.king-loss {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(239, 68, 68, 0.95) 0%,
+    rgba(185, 28, 28, 0.55) 55%,
+    rgba(185, 28, 28, 0.25) 100%
+  );
+}
+
+cg-board square.king-draw {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(160, 160, 160, 0.95) 0%,
+    rgba(110, 110, 110, 0.55) 55%,
+    rgba(110, 110, 110, 0.25) 100%
+  );
+}
+
 /* Coordinates take the opposite square's color so they stay readable */
 .orientation-white .ranks :nth-child(odd),
 .orientation-white .files :nth-child(even),
