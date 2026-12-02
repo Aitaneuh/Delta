@@ -59,7 +59,7 @@ describe('Play Argus', () => {
 
     expect(status()).toBe('Argus v4 wins by checkmate.')
     expect(board().props('dests').size).toBe(0)
-    expect(wrapper.text()).toContain('Analyze on the analysis board')
+    expect(wrapper.text()).toContain('Analyze the game')
   })
 
   it('lets Argus open when you play Black, and ignores moves out of turn', async () => {
