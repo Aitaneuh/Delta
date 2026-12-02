@@ -21,6 +21,11 @@ const routes = [
     name: 'opening-explorer',
     component: () => import('../views/OpeningExplorerView.vue'),
   },
+  {
+    path: '/tools/argus',
+    name: 'play-argus',
+    component: () => import('../views/PlayArgusView.vue'),
+  },
 
   { path: '/game/:id', name: 'game-detail', component: GameDetailView },
   {

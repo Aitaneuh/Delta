@@ -19,6 +19,12 @@ const router = useRouter()
 // The opening explorer links here with the position it was showing
 const linkedFen = typeof route.query.fen === 'string' ? route.query.fen : null
 const line = useBoardLine(linkedFen && !fenError(linkedFen) ? linkedFen : START_FEN)
+// A game played against Argus arrives as its moves, so the whole game can be stepped through
+if (typeof route.query.moves === 'string') {
+  for (const uci of route.query.moves.split(' ').filter(Boolean)) {
+    if (!line.playUci(uci)) break
+  }
+}
 const fenMessage = ref<string | null>(null)
 
 const orientation = ref<'white' | 'black'>('white')

@@ -21,6 +21,21 @@ const components = [
     url: 'https://github.com/niklasf/chessops',
   },
   {
+    name: 'Argus chess engine, all versions (play page)',
+    license: 'MIT',
+    url: 'https://github.com/Aitaneuh/Argus',
+  },
+  {
+    name: 'chess-library by Disservin (used by Argus)',
+    license: 'MIT',
+    url: 'https://github.com/Disservin/chess-library',
+  },
+  {
+    name: 'Fathom (Syzygy probing, used by Argus)',
+    license: 'MIT',
+    url: 'https://github.com/jdart1/Fathom',
+  },
+  {
     name: 'Lichess chess-openings (ECO opening names)',
     license: 'CC0-1.0',
     url: 'https://github.com/lichess-org/chess-openings',
