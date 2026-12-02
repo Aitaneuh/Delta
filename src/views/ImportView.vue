@@ -20,7 +20,48 @@ const selectedFileName = ref('No file selected.')
 const importError = ref<string | null>(null)
 const requestAnalysis = ref(false)
 const isSubmitting = ref(false)
-const acceptedPermanent = ref(false)
+
+// Agreeing to the Terms can be remembered in this browser. Raise the version when the Terms
+// change, so everyone is asked again.
+const TERMS_KEY = 'delta:import-terms'
+const TERMS_VERSION = 1
+
+function loadRememberedTerms(): boolean {
+  try {
+    return JSON.parse(localStorage.getItem(TERMS_KEY) ?? 'null')?.version === TERMS_VERSION
+  } catch {
+    return false
+  }
+}
+
+const rememberedTerms = ref(loadRememberedTerms())
+const acceptedPermanent = ref(rememberedTerms.value)
+const askToRemember = ref(false)
+
+// Ticking the box offers to remember it; unticking takes the offer back
+watch(acceptedPermanent, (accepted) => {
+  askToRemember.value = accepted && !rememberedTerms.value
+})
+
+function rememberTerms() {
+  try {
+    localStorage.setItem(TERMS_KEY, JSON.stringify({ version: TERMS_VERSION }))
+    rememberedTerms.value = true
+  } catch {
+    // Storage blocked or full: the box just has to be ticked next time
+  }
+  askToRemember.value = false
+}
+
+function forgetTerms() {
+  try {
+    localStorage.removeItem(TERMS_KEY)
+  } catch {
+    // Storage blocked: nothing was remembered anyway
+  }
+  rememberedTerms.value = false
+  acceptedPermanent.value = false
+}
 // The last username imported on each site, kept in this browser only
 const SAVED_ACCOUNTS_KEY = 'delta:import-accounts'
 
@@ -172,18 +213,69 @@ const handleAccountImport = async () => {
         Imported games are public. <strong>Once a game is uploaded, it can't be deleted.</strong>
       </div>
 
-      <label class="flex items-start gap-3 cursor-pointer select-none mb-8">
-        <input
-          v-model="acceptedPermanent"
-          type="checkbox"
-          class="mt-0.5 w-4 h-4 shrink-0 rounded accent-accent"
-        />
-        <span class="text-sm font-medium text-gray-300">
-          I understand that games I upload are public and can't be deleted, and I accept the
-          <router-link to="/terms" class="text-accent hover:underline">Terms of Service</router-link
-          >.
+      <p
+        v-if="rememberedTerms"
+        class="flex flex-wrap items-center gap-x-3 gap-y-1 mb-8 text-sm text-gray-400"
+        data-testid="terms-remembered"
+      >
+        <span>
+          <span class="text-accent" aria-hidden="true">✓</span>
+          You accepted the
+          <router-link to="/terms" class="text-accent hover:underline">Terms of Service</router-link>
+          on this browser: games you upload are public and can't be deleted.
         </span>
-      </label>
+        <button
+          type="button"
+          class="cursor-pointer text-xs text-gray-500 underline hover:text-gray-300"
+          @click="forgetTerms"
+        >
+          Forget
+        </button>
+      </p>
+
+      <div v-else class="mb-8">
+        <label class="flex items-start gap-3 cursor-pointer select-none">
+          <input
+            v-model="acceptedPermanent"
+            type="checkbox"
+            class="mt-0.5 w-4 h-4 shrink-0 rounded accent-accent"
+          />
+          <span class="text-sm font-medium text-gray-300">
+            I understand that games I upload are public and can't be deleted, and I accept the
+            <router-link to="/terms" class="text-accent hover:underline"
+              >Terms of Service</router-link
+            >.
+          </span>
+        </label>
+
+        <!-- Offered once the box is ticked, so it never has to be ticked again here -->
+        <div
+          v-if="askToRemember"
+          role="group"
+          aria-label="Remember this choice"
+          class="mt-3 ml-7 flex flex-col sm:flex-row sm:items-center gap-3 rounded border border-gray-700 bg-surface p-3 text-sm"
+        >
+          <p class="flex-1 text-gray-300">
+            Remember this on this browser? You won't have to tick the box again.
+          </p>
+          <div class="flex gap-2">
+            <button
+              type="button"
+              class="cursor-pointer bg-accent hover:bg-accent-dark text-white font-semibold px-3 py-1.5 rounded transition"
+              @click="rememberTerms"
+            >
+              Remember
+            </button>
+            <button
+              type="button"
+              class="cursor-pointer bg-gray-800 hover:bg-gray-700 text-gray-200 px-3 py-1.5 rounded transition"
+              @click="askToRemember = false"
+            >
+              Just this time
+            </button>
+          </div>
+        </div>
+      </div>
 
       <!-- From a Lichess or Chess.com player -->
       <form class="mb-8" @submit.prevent="handleAccountImport">
