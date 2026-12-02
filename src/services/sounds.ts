@@ -1,6 +1,7 @@
 /**
  * Game sounds, synthesized with the Web Audio API: no audio files to load or license.
- * Muting is remembered in this browser.
+ * Pieces sound like wood on a board (a sharp click of filtered noise over a short, falling
+ * thump); the start and end of a game are soft marimba-like chimes. Muting is remembered.
  */
 import { ref, watch } from 'vue'
 
@@ -27,91 +28,160 @@ watch(soundEnabled, (on) => {
   }
 })
 
+// ---- Building blocks ----
+
+/** Where every sound goes: a master volume, then a compressor so stacked sounds never clip. */
+function output(ctx: BaseAudioContext): AudioNode {
+  const master = ctx.createGain()
+  master.gain.value = 0.9
+  const compressor = ctx.createDynamicsCompressor()
+  compressor.threshold.value = -10
+  compressor.ratio.value = 4
+  compressor.attack.value = 0.001
+  compressor.release.value = 0.1
+  master.connect(compressor).connect(ctx.destination)
+  return master
+}
+
+const noiseCache = new WeakMap<BaseAudioContext, AudioBuffer>()
+
+function noise(ctx: BaseAudioContext): AudioBuffer {
+  let buffer = noiseCache.get(ctx)
+  if (!buffer) {
+    buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.3), ctx.sampleRate)
+    const data = buffer.getChannelData(0)
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+    noiseCache.set(ctx, buffer)
+  }
+  return buffer
+}
+
+/**
+ * The click of wood on wood: a burst of noise through a resonant band-pass, with an instant
+ * attack and a very fast exponential decay. `pitch` sets how hard or hollow the wood sounds.
+ */
+function click(
+  ctx: BaseAudioContext,
+  out: AudioNode,
+  at: number,
+  { pitch = 2000, resonance = 4, volume = 4.5, decay = 0.018 } = {},
+) {
+  const source = ctx.createBufferSource()
+  source.buffer = noise(ctx)
+  const band = ctx.createBiquadFilter()
+  band.type = 'bandpass'
+  band.frequency.value = pitch
+  band.Q.value = resonance
+  const high = ctx.createBiquadFilter()
+  high.type = 'highpass'
+  high.frequency.value = 500
+  const gain = ctx.createGain()
+  gain.gain.setValueAtTime(volume, at)
+  gain.gain.setTargetAtTime(0.0001, at, decay / 3)
+  source.connect(band).connect(high).connect(gain).connect(out)
+  source.start(at)
+  source.stop(at + decay * 4)
+}
+
+/** The body of a piece landing: a sine that drops quickly in pitch and dies away. */
+function thump(
+  ctx: BaseAudioContext,
+  out: AudioNode,
+  at: number,
+  { from = 220, to = 90, volume = 1.2, decay = 0.05 } = {},
+) {
+  const oscillator = ctx.createOscillator()
+  oscillator.type = 'sine'
+  oscillator.frequency.setValueAtTime(from, at)
+  oscillator.frequency.exponentialRampToValueAtTime(to, at + decay)
+  const gain = ctx.createGain()
+  gain.gain.setValueAtTime(0.0001, at)
+  gain.gain.linearRampToValueAtTime(volume, at + 0.002)
+  gain.gain.setTargetAtTime(0.0001, at + 0.002, decay / 3)
+  oscillator.connect(gain).connect(out)
+  oscillator.start(at)
+  oscillator.stop(at + decay * 3)
+}
+
+/**
+ * A soft marimba-like note: a fundamental with a quieter fourth harmonic, a quick attack and
+ * a long exponential fade. Warmer than a plain tone, closer to a notification chime.
+ */
+function chime(
+  ctx: BaseAudioContext,
+  out: AudioNode,
+  at: number,
+  frequency: number,
+  { volume = 0.22, decay = 0.55 } = {},
+) {
+  for (const [ratio, share, length] of [
+    [1, 1, decay],
+    [4, 0.22, decay / 4],
+    [10, 0.06, decay / 10],
+  ] as const) {
+    const oscillator = ctx.createOscillator()
+    oscillator.type = 'sine'
+    oscillator.frequency.value = frequency * ratio
+    const gain = ctx.createGain()
+    gain.gain.setValueAtTime(0.0001, at)
+    gain.gain.linearRampToValueAtTime(volume * share, at + 0.004)
+    gain.gain.setTargetAtTime(0.0001, at + 0.004, length / 4)
+    oscillator.connect(gain).connect(out)
+    oscillator.start(at)
+    oscillator.stop(at + length * 1.6)
+  }
+}
+
+// ---- The sounds ----
+
+/** Schedules a sound on any audio context, starting now. Also used to render them offline. */
+export function renderSound(ctx: BaseAudioContext, sound: GameSound) {
+  const out = output(ctx)
+  const t = ctx.currentTime + 0.005
+  switch (sound) {
+    case 'move':
+      thump(ctx, out, t)
+      click(ctx, out, t, { pitch: 2100 })
+      break
+    case 'capture':
+      // Louder and deeper, with a second knock: the taken piece being swept off
+      thump(ctx, out, t, { from: 170, to: 70, volume: 1.2, decay: 0.07 })
+      click(ctx, out, t, { pitch: 1400, resonance: 3, volume: 3.6, decay: 0.026 })
+      click(ctx, out, t + 0.035, { pitch: 2600, resonance: 5, volume: 1.6, decay: 0.016 })
+      break
+    case 'check':
+      thump(ctx, out, t)
+      click(ctx, out, t, { pitch: 2100 })
+      click(ctx, out, t + 0.06, { pitch: 4200, resonance: 12, volume: 2.2, decay: 0.012 })
+      break
+    case 'start':
+      chime(ctx, out, t, 587.33) // D5
+      chime(ctx, out, t + 0.11, 880) // A5
+      break
+    case 'win':
+      chime(ctx, out, t, 523.25) // C5
+      chime(ctx, out, t + 0.1, 659.25) // E5
+      chime(ctx, out, t + 0.2, 783.99, { decay: 0.9 }) // G5
+      break
+    case 'loss':
+      chime(ctx, out, t, 587.33) // D5
+      chime(ctx, out, t + 0.13, 440, { decay: 0.9 }) // A4
+      break
+    case 'draw':
+      chime(ctx, out, t, 659.25) // E5
+      chime(ctx, out, t + 0.13, 659.25, { decay: 0.8 })
+      break
+  }
+}
+
 let context: AudioContext | null = null
 
-function audio(): AudioContext | null {
-  if (typeof window === 'undefined' || !('AudioContext' in window)) return null
+export function playSound(sound: GameSound) {
+  if (!soundEnabled.value || typeof window === 'undefined' || !('AudioContext' in window)) return
   context ??= new AudioContext()
   // Browsers start the context suspended until the page has been clicked
   if (context.state === 'suspended') void context.resume()
-  return context
-}
-
-/** A short tone that fades out, starting `delay` seconds from now. */
-function tone(
-  ctx: AudioContext,
-  frequency: number,
-  { delay = 0, duration = 0.12, volume = 0.2, type = 'triangle' as OscillatorType } = {},
-) {
-  const start = ctx.currentTime + delay
-  const oscillator = ctx.createOscillator()
-  const gain = ctx.createGain()
-  oscillator.type = type
-  oscillator.frequency.setValueAtTime(frequency, start)
-  gain.gain.setValueAtTime(0.0001, start)
-  gain.gain.exponentialRampToValueAtTime(volume, start + 0.005)
-  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration)
-  oscillator.connect(gain).connect(ctx.destination)
-  oscillator.start(start)
-  oscillator.stop(start + duration + 0.02)
-}
-
-/** A short burst of filtered noise: the knock of a piece on wood. */
-function knock(ctx: AudioContext, { frequency = 1800, volume = 0.35, duration = 0.05 } = {}) {
-  const length = Math.ceil(ctx.sampleRate * duration)
-  const buffer = ctx.createBuffer(1, length, ctx.sampleRate)
-  const data = buffer.getChannelData(0)
-  for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 3
-  const source = ctx.createBufferSource()
-  source.buffer = buffer
-  const filter = ctx.createBiquadFilter()
-  filter.type = 'bandpass'
-  filter.frequency.value = frequency
-  filter.Q.value = 1.2
-  const gain = ctx.createGain()
-  gain.gain.value = volume
-  source.connect(filter).connect(gain).connect(ctx.destination)
-  source.start()
-}
-
-export function playSound(sound: GameSound) {
-  if (!soundEnabled.value) return
-  const ctx = audio()
-  if (!ctx) return
-  switch (sound) {
-    case 'move':
-      knock(ctx)
-      tone(ctx, 520, { duration: 0.06, volume: 0.08 })
-      break
-    case 'capture':
-      knock(ctx, { frequency: 1100, volume: 0.5, duration: 0.08 })
-      tone(ctx, 330, { duration: 0.1, volume: 0.12 })
-      break
-    case 'check':
-      knock(ctx)
-      tone(ctx, 880, { delay: 0.02, duration: 0.1, volume: 0.12, type: 'square' })
-      tone(ctx, 660, { delay: 0.12, duration: 0.14, volume: 0.1, type: 'square' })
-      break
-    case 'start':
-      tone(ctx, 523, { duration: 0.12 })
-      tone(ctx, 784, { delay: 0.1, duration: 0.2 })
-      break
-    case 'win':
-      tone(ctx, 523, { duration: 0.14 })
-      tone(ctx, 659, { delay: 0.12, duration: 0.14 })
-      tone(ctx, 784, { delay: 0.24, duration: 0.14 })
-      tone(ctx, 1047, { delay: 0.36, duration: 0.35 })
-      break
-    case 'loss':
-      tone(ctx, 494, { duration: 0.18 })
-      tone(ctx, 440, { delay: 0.16, duration: 0.18 })
-      tone(ctx, 349, { delay: 0.32, duration: 0.4 })
-      break
-    case 'draw':
-      tone(ctx, 587, { duration: 0.18 })
-      tone(ctx, 587, { delay: 0.2, duration: 0.3 })
-      break
-  }
+  renderSound(context, sound)
 }
 
 /** The sound for a move, from its SAN: "Nxe5" is a capture, "Qh5+" a check. */
