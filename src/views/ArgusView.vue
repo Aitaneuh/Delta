@@ -1,7 +1,25 @@
 <script setup lang="ts">
-import { ARGUS_LEVELS, ARGUS_REPO_URL } from '@/services/argus'
+import { onMounted, ref } from 'vue'
+import {
+  ARGUS_LEVELS,
+  ARGUS_REPO_URL,
+  ARGUS_SITE_URL,
+  fetchArgusStats,
+  type ArgusVersionStats,
+} from '@/services/argus'
 
 const latest = ARGUS_LEVELS[ARGUS_LEVELS.length - 1]!
+
+// How each version does against the people who play it here
+const results = ref<ArgusVersionStats[]>([])
+onMounted(async () => {
+  try {
+    results.value = (await fetchArgusStats()).versions.filter((version) => version.games > 0)
+  } catch {
+    // The page reads fine without them
+  }
+})
+const percent = (value: number) => `${Math.round(value * 100)}%`
 const topElo = Math.max(...ARGUS_LEVELS.map((level) => level.elo ?? 0))
 
 const PARTS = [
@@ -67,6 +85,15 @@ const PARTS = [
               class="group text-xs uppercase tracking-[0.2em] text-gray-300 transition-colors hover:text-gray-100"
             >
               Source code on GitHub
+              <span class="inline-block transition-transform group-hover:translate-x-1">→</span>
+            </a>
+            <a
+              :href="ARGUS_SITE_URL"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="group text-xs uppercase tracking-[0.2em] text-gray-300 transition-colors hover:text-gray-100"
+            >
+              Project website
               <span class="inline-block transition-transform group-hover:translate-x-1">→</span>
             </a>
           </div>
@@ -160,6 +187,41 @@ const PARTS = [
           </router-link>
         </li>
       </ol>
+    </section>
+
+    <!-- Against people on Delta -->
+    <section v-if="results.length" class="mx-auto max-w-7xl px-4 pb-16 sm:px-6 lg:pb-20">
+      <h2 class="font-serif text-3xl text-gray-100 sm:text-4xl">Against Delta's players</h2>
+      <p class="mt-4 max-w-2xl text-sm leading-7 text-gray-400">
+        Every finished game on the Play Argus page is counted here, anonymously. The score is
+        Argus's points per game, a draw counting half.
+      </p>
+      <div class="mt-8 overflow-x-auto">
+        <table class="w-full min-w-[32rem] text-sm" data-testid="argus-results">
+          <thead>
+            <tr class="text-left text-xs uppercase tracking-[0.15em] text-gray-500">
+              <th class="pb-3 font-normal">Version</th>
+              <th class="pb-3 font-normal text-right">Games</th>
+              <th class="pb-3 font-normal text-right">Argus wins</th>
+              <th class="pb-3 font-normal text-right">Draws</th>
+              <th class="pb-3 font-normal text-right">Player wins</th>
+              <th class="pb-3 font-normal text-right">Argus score</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-800 border-y border-gray-800">
+            <tr v-for="row in results" :key="row.version">
+              <td class="py-3 font-serif text-lg text-gray-100">{{ row.version }}</td>
+              <td class="py-3 text-right font-mono text-gray-300">{{ row.games }}</td>
+              <td class="py-3 text-right font-mono text-gray-300">{{ row.argusWins }}</td>
+              <td class="py-3 text-right font-mono text-gray-300">{{ row.draws }}</td>
+              <td class="py-3 text-right font-mono text-gray-300">{{ row.playerWins }}</td>
+              <td class="py-3 text-right font-mono text-gray-100">
+                {{ percent(row.argusScore) }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </section>
 
     <!-- Use it -->

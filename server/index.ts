@@ -4,6 +4,7 @@ import helmet from '@fastify/helmet'
 import rateLimit from '@fastify/rate-limit'
 import fastifyStatic from '@fastify/static'
 import Fastify from 'fastify'
+import { registerArgus } from './argus.ts'
 import { config } from './config.ts'
 import { migrate, pool } from './db.ts'
 import { registerGames } from './games.ts'
@@ -47,6 +48,7 @@ await app.register(rateLimit, {
 
 registerGames(app)
 registerStats(app)
+registerArgus(app)
 
 app.get('/api/health', async () => {
   await pool.query('SELECT 1')
