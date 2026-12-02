@@ -8,7 +8,7 @@ const TOOLS = [
   {
     to: '/tools/openings',
     name: 'Opening explorer',
-    text: 'Browse every move in the opening books our bots play from, see what each line is called, and read the key ideas, plans and traps of the main openings.',
+    text: 'Compare what grandmasters played in each position with what Stockfish would play, see what each line is called, and read the key ideas, plans and traps of the main openings.',
   },
   {
     to: '/tools/argus',

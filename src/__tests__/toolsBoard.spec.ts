@@ -11,7 +11,7 @@ function book(name: string): PolyglotBook {
 }
 
 const data: OpeningData = {
-  books: { gm2001: book('gm2001.bin'), titans: book('titans.bin') },
+  book: book('gm2001.bin'),
   names: new Map(
     Object.entries(names as Record<string, string[]>).map(([key, [eco, name]]) => [
       BigInt(`0x${key}`),
@@ -72,18 +72,13 @@ describe('useBoardLine', () => {
 })
 
 describe('opening books', () => {
-  it('merges the moves of both books, most played first', () => {
+  it('lists the book moves, most played first', () => {
     const moves = bookMoves(data, START_FEN)
     expect(moves.slice(0, 2).map((m) => m.san)).toEqual(['e4', 'd4'])
     const e4 = moves[0]!
-    expect(e4.shares.gm2001).toBeCloseTo(10439 / 24738, 3)
-    expect(e4.shares.titans).toBeGreaterThan(0.4)
+    expect(e4.share).toBeCloseTo(10439 / 24738, 3)
     expect(e4.opening).toEqual({ eco: 'B00', name: "King's Pawn Game" })
-
-    // Only the Titans book plays 1.a3
-    const a3 = moves.find((m) => m.san === 'a3')!
-    expect(a3.shares.gm2001).toBeUndefined()
-    expect(a3.shares.titans).toBeGreaterThan(0)
+    expect(moves.reduce((sum, m) => sum + m.share, 0)).toBeCloseTo(1, 5)
   })
 
   it('shows book castling as O-O', () => {

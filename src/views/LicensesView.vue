@@ -70,12 +70,11 @@ const components = [
       </ul>
       <p>The chess piece images are by Colin M.L. Burnett, distributed with Chessground.</p>
 
-      <h2>Opening books</h2>
+      <h2>Opening book</h2>
       <p>
-        The opening explorer reads two Polyglot opening books, shipped unchanged: GM 2001
-        (<code>gm2001.bin</code>, used by the Argus engine) and Titans (<code>titans.bin</code>,
-        used by the Python chess bot). Opening names come from the Lichess chess-openings dataset
-        listed above.
+        The opening explorer reads the GM 2001 Polyglot opening book (<code>gm2001.bin</code>),
+        shipped unchanged. Opening names come from the Lichess chess-openings dataset listed
+        above.
       </p>
     </template>
   </LegalPage>

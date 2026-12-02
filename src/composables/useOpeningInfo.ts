@@ -17,7 +17,7 @@ export function useOpeningInfo(board: { fen: Ref<string>; pathFens: Ref<string[]
     try {
       data.value = await loadOpeningData()
     } catch (err) {
-      error.value = err instanceof Error ? err.message : 'Could not load the opening books.'
+      error.value = err instanceof Error ? err.message : 'Could not load the opening book.'
     }
   })
 
