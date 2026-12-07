@@ -10,6 +10,7 @@ import MoveList from '@/components/game-detail/MoveList.vue'
 import { useBoardKeys } from '@/composables/useBoardKeys'
 import { useGameSounds, type GameEnding } from '@/composables/useGameSounds'
 import { playSound } from '@/services/sounds'
+import { materialBalance } from '@/services/material'
 import { useLichessGame } from '@/composables/useLichessGame'
 import { useGameStore } from '@/stores/gameStore'
 import {
@@ -75,6 +76,16 @@ const liveEnding = computed(() => (live.value ? ending.value : null))
 const showResult = ref(false)
 watch(liveEnding, (now) => (showResult.value = !!now))
 useGameSounds(line.moves, liveEnding)
+
+// The pieces each side has taken, shown next to its name
+const material = computed(() => materialBalance(line.fen.value))
+
+// While the opponent is to move, a move can be made in advance (sent as soon as they've played)
+const premoveColor = computed(() => {
+  const state = game.state.value
+  if (!state || game.isOver.value || !line.isAtEnd.value || game.myTurn.value) return null
+  return game.myColor.value
+})
 
 const flipped = ref(false)
 const bottom = computed(() => {
@@ -168,6 +179,7 @@ useBoardKeys({
           :color="top"
           :seconds="game.clocks.value?.[top] ?? null"
           :active="!game.isOver.value && line.turn.value === top"
+          :material="material[top]"
         />
         <div class="relative">
           <ChessBoard
@@ -176,6 +188,7 @@ useBoardKeys({
             :last-move="line.lastMove.value"
             :check="line.check.value"
             :dests="game.dests.value"
+            :premove-color="premoveColor"
             :ending="boardEnding"
             @move="game.play"
           />
@@ -206,6 +219,7 @@ useBoardKeys({
           :color="bottom"
           :seconds="game.clocks.value?.[bottom] ?? null"
           :active="!game.isOver.value && line.turn.value === bottom"
+          :material="material[bottom]"
         />
         <GameControls
           :is-at-start="line.isAtStart.value"
