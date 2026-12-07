@@ -20,6 +20,9 @@ interface Props {
   dests?: Map<string, string[]>
   // When the game is over: colors the kings' squares (winner green, loser red, grey for a draw)
   ending?: { winner: Color | null } | null
+  // The player's color while it's the opponent's turn: a move made then is kept as a premove
+  // and played as soon as the position gives legal moves again. Null turns premoves off.
+  premoveColor?: Color | null
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -30,6 +33,7 @@ const props = withDefaults(defineProps<Props>(), {
   arrow: null,
   dests: () => new Map(),
   ending: null,
+  premoveColor: null,
 })
 
 const emit = defineEmits<{
@@ -86,9 +90,10 @@ function positionConfig(): Config {
     lastMove: (props.lastMove as Key[] | null) ?? undefined,
     check: props.check,
     movable: {
-      color: props.dests.size > 0 ? turnColor : undefined,
+      color: props.dests.size > 0 ? turnColor : (props.premoveColor ?? undefined),
       dests: props.dests as Map<Key, Key[]>,
     },
+    premovable: { enabled: !!props.premoveColor },
   }
 }
 
@@ -101,7 +106,14 @@ function showArrow() {
 
 /** Puts the board back in sync with the props, e.g. after a promotion or a refused move. */
 function syncBoard() {
-  boardApi?.set(positionConfig())
+  if (!boardApi) return
+  boardApi.set(positionConfig())
+  if (props.dests.size > 0) {
+    // The player's turn again: a premove is played now, or dropped if it is no longer legal
+    boardApi.playPremove()
+  } else if (!props.premoveColor) {
+    boardApi.cancelPremove()
+  }
   showArrow()
 }
 
@@ -123,7 +135,7 @@ onMounted(() => {
           },
         },
       },
-      premovable: { enabled: false },
+      premovable: { enabled: !!props.premoveColor, showDests: true, castle: true },
       drawable: {
         enabled: true,
         visible: true,
@@ -154,7 +166,7 @@ onMounted(() => {
 
 watch(() => props.arrow, showArrow)
 
-watch(() => [props.fen, props.dests, props.ending], syncBoard)
+watch(() => [props.fen, props.dests, props.ending, props.premoveColor], syncBoard)
 
 onBeforeUnmount(() => {
   boardApi?.destroy()

@@ -6,11 +6,13 @@ import GameControls from '@/components/game-detail/GameControls.vue'
 import GameResultCard from '@/components/game-detail/GameResultCard.vue'
 import SoundToggle from '@/components/game-detail/SoundToggle.vue'
 import MoveList from '@/components/game-detail/MoveList.vue'
+import PlayerClock from '@/components/game-detail/PlayerClock.vue'
 import ToolHeader from '@/components/tools/ToolHeader.vue'
 import { START_FEN, useBoardLine } from '@/composables/useBoardLine'
 import { useBoardKeys } from '@/composables/useBoardKeys'
 import { useGameSounds, type GameEnding } from '@/composables/useGameSounds'
 import { playSound } from '@/services/sounds'
+import { materialBalance } from '@/services/material'
 import {
   ARGUS_LEVELS,
   ArgusEngine,
@@ -54,6 +56,19 @@ const yourTurn = computed(
 )
 // Pieces only move on your turn, on the latest position
 const dests = computed(() => (yourTurn.value ? line.dests.value : new Map()))
+// While Argus thinks, a move can be made in advance; it's played once Argus has answered
+const premoveColor = computed(() =>
+  phase.value === 'playing' && line.isAtEnd.value && !result.value && !yourTurn.value
+    ? playerColor.value
+    : null,
+)
+
+// The players above and below the board, with the pieces each has taken
+const material = computed(() => materialBalance(line.fen.value))
+const bottomColor = computed(() => orientation.value)
+const topColor = computed(() => (orientation.value === 'white' ? 'black' : 'white'))
+const sideName = (color: 'white' | 'black') =>
+  color === playerColor.value ? 'You' : levelLabel.value
 
 const result = computed(() => {
   if (resigned.value) {
@@ -355,6 +370,12 @@ onBeforeUnmount(() => {
       <div v-else class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_24rem] gap-6 items-start">
         <div class="min-w-0 flex flex-col gap-2">
           <div class="min-w-0 w-full mx-auto max-w-[max(20rem,calc(100dvh-16rem))]">
+            <PlayerClock
+              class="mb-1.5"
+              :name="sideName(topColor)"
+              :color="topColor"
+              :material="material[topColor]"
+            />
             <div class="relative">
               <ChessBoard
                 :fen="line.fen.value"
@@ -362,6 +383,7 @@ onBeforeUnmount(() => {
                 :last-move="line.lastMove.value"
                 :check="line.check.value"
                 :dests="dests"
+                :premove-color="premoveColor"
                 :ending="line.isAtEnd.value ? ending : null"
                 @move="playMove"
               />
@@ -392,6 +414,12 @@ onBeforeUnmount(() => {
                 </button>
               </GameResultCard>
             </div>
+            <PlayerClock
+              class="mt-1.5"
+              :name="sideName(bottomColor)"
+              :color="bottomColor"
+              :material="material[bottomColor]"
+            />
             <GameControls
               :is-at-start="line.isAtStart.value"
               :is-at-end="line.isAtEnd.value"

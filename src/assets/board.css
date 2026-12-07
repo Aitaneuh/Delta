@@ -30,6 +30,23 @@ cg-board square.move-dest:hover {
   background: rgba(220, 47, 47, 0.3);
 }
 
+/* Premoves, made while the opponent is to move: a cool blue, apart from the red of real moves */
+cg-board square.premove-dest {
+  background: radial-gradient(rgba(30, 64, 140, 0.45) 20%, rgba(0, 0, 0, 0) 0);
+}
+
+cg-board square.oc.premove-dest {
+  background: radial-gradient(transparent 0%, transparent 78%, rgba(30, 64, 140, 0.4) 78%);
+}
+
+cg-board square.premove-dest:hover {
+  background: rgba(30, 64, 140, 0.3);
+}
+
+cg-board square.current-premove {
+  background-color: rgba(30, 64, 140, 0.45);
+}
+
 cg-board square.check {
   background: radial-gradient(
     ellipse at center,
